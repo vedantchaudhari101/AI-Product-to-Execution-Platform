@@ -74,6 +74,7 @@ describe('brief', () => {
   });
 
   it('refuses to submit a brief that is too short', async () => {
+    setLLMProviderOverride(new ScriptedProvider(() => structuredClone(validPrd)));
     const { client, projectId } = await setupProject();
     await client.put(`/api/projects/${projectId}/brief`).send({ productDescription: 'too short' });
     const res = await client.post(`/api/projects/${projectId}/brief/submit`);
@@ -88,6 +89,7 @@ describe('PRD generation', () => {
     const res = await client.post(`/api/projects/${projectId}/brief/submit`);
     expect(res.status).toBe(503);
     expect(res.body.error.code).toBe('AI_NOT_CONFIGURED');
+    expect((await client.get(`/api/projects/${projectId}/brief`)).body.data.status).toBe('draft');
     expect((await client.get('/api/ai/status')).body.data.configured).toBe(false);
   });
 

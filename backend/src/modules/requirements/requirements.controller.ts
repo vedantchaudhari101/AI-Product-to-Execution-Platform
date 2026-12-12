@@ -11,6 +11,8 @@ export const saveBrief = async (req: Request, res: Response) => ok(res, await br
 
 /** Submit = mark the brief final and start AI generation (202: generation runs in the background). */
 export const submitBrief = async (req: Request, res: Response) => {
+  // Check before marking the brief submitted, so a misconfigured server leaves it as a draft.
+  prdSvc.assertAIConfigured();
   await briefSvc.submitBrief(org(req), pid(req), req.user!.id);
   const brief = await briefSvc.getBrief(org(req), pid(req));
   const prd = await prdSvc.startGeneration(org(req), pid(req), req.user!.id);

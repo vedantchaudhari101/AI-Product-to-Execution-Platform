@@ -57,6 +57,12 @@ export async function getPrd(orgId: Types.ObjectId, projectId: string) {
   return toPrdDto(prd, projectId);
 }
 
+export function assertAIConfigured() {
+  if (!getAIStatus().configured) {
+    throw new AppError(503, 'AI_NOT_CONFIGURED', 'AI generation is not configured on the server. An administrator must set LLM_PROVIDER and LLM_API_KEY.');
+  }
+}
+
 /** A "generating" PRD older than this is assumed orphaned (e.g. server restarted mid-call). */
 const staleAfterMs = () => env.LLM_TIMEOUT_MS * 3 + 60_000;
 
@@ -69,10 +75,7 @@ export async function startGeneration(orgId: Types.ObjectId, projectId: string, 
   const brief = await ProductBriefModel.findOne({ project: project._id, organization: orgId });
   if (!brief || brief.status !== 'submitted') throw AppError.badRequest('Submit the product brief before generating a PRD');
 
-  const ai = getAIStatus();
-  if (!ai.configured) {
-    throw new AppError(503, 'AI_NOT_CONFIGURED', 'AI generation is not configured on the server. An administrator must set LLM_PROVIDER and LLM_API_KEY.');
-  }
+  assertAIConfigured();
 
   const existing = await PrdModel.findOne({ project: project._id, organization: orgId });
   if (existing?.approvalStatus === 'approved') throw AppError.conflict('This PRD is approved. Reopen it before regenerating.');
