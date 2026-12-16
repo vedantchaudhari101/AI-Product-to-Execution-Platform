@@ -4,6 +4,7 @@ import { ProjectModel } from '../projects/project.model';
 import { assertProjectInOrg } from '../projects/project.service';
 import { ProductBriefModel } from './productBrief.model';
 import type { SaveBriefInput } from './requirements.validators';
+import { countUsableDocuments } from '../documents/document.service';
 
 export const MIN_DESCRIPTION_LENGTH = 30;
 
@@ -57,11 +58,14 @@ export async function saveBrief(orgId: Types.ObjectId, projectId: string, userId
   return toBriefDto(brief, project);
 }
 
-/** Marks the brief submitted after checking it has enough content to generate from. */
+/**
+ * Marks the brief submitted after checking there is enough to generate from: a written description,
+ * at least one readable uploaded document, or both.
+ */
 export async function submitBrief(orgId: Types.ObjectId, projectId: string, userId: string) {
   const { project, brief } = await loadOrCreate(orgId, projectId, userId);
-  if (brief.productDescription.trim().length < MIN_DESCRIPTION_LENGTH) {
-    throw AppError.badRequest(`Describe the product in at least ${MIN_DESCRIPTION_LENGTH} characters before submitting`);
+  if (brief.productDescription.trim().length < MIN_DESCRIPTION_LENGTH && !(await countUsableDocuments(orgId, project._id))) {
+    throw AppError.badRequest(`Describe the product in at least ${MIN_DESCRIPTION_LENGTH} characters, or upload a readable requirements document, before submitting`);
   }
   brief.status = 'submitted';
   brief.submittedAt = new Date();

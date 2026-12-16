@@ -2,14 +2,15 @@ import { Types, type PipelineStage } from 'mongoose';
 import { AppError } from '../../utils/AppError';
 import { ProjectModel, type ProjectStatus } from './project.model';
 import { ProductBriefModel } from '../requirements/productBrief.model';
-import { PrdModel, PrdVersionModel } from '../requirements/prd.model';
+import { PrdModel, PrdRefinementModel, PrdVersionModel } from '../requirements/prd.model';
+import { deleteProjectDocuments } from '../documents/document.service';
 import type { ListProjectsQuery } from './project.validators';
 
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Joins owner, brief and PRD status so lists and dashboard need one round trip. */
 const enrichStages: PipelineStage[] = [
-  { $lookup: { from: 'prds', localField: '_id', foreignField: 'project', as: 'prd', pipeline: [{ $project: { content: 0 } }] } },
+  { $lookup: { from: 'prds', localField: '_id', foreignField: 'project', as: 'prd', pipeline: [{ $project: { content: 0, sources: 0 } }] } },
   { $lookup: { from: 'productbriefs', localField: '_id', foreignField: 'project', as: 'brief', pipeline: [{ $project: { status: 1, submittedAt: 1 } }] } },
   { $lookup: { from: 'users', localField: 'owner', foreignField: '_id', as: 'ownerDoc', pipeline: [{ $project: { name: 1, email: 1 } }] } },
   { $addFields: { prd: { $first: '$prd' }, brief: { $first: '$brief' }, ownerDoc: { $first: '$ownerDoc' } } },
@@ -33,10 +34,39 @@ type EnrichedProject = {
   updatedAt: Date;
   ownerDoc?: { _id: Types.ObjectId; name: string; email: string };
   brief?: { status: string; submittedAt: Date | null };
-  prd?: { currentVersion: number; generationError: string | null; approvedAt: Date | null; lastGeneratedAt: Date | null };
+  prd?: {
+    currentVersion: number;
+    generationError: string | null;
+    approvedAt: Date | null;
+    lastGeneratedAt: Date | null;
+    contentIndex?: { assumptionIds: string[]; questionIds: string[]; requiredQuestionIds: string[]; functionalRequirements: number; userStories: number } | null;
+    assumptionReviews?: { assumptionId: string; status: string }[];
+    questionAnswers?: { questionId: string; answer?: string; selectedOptions?: string[] }[];
+  };
   prdGenerationStatus: string;
   prdApprovalStatus: string;
 };
+
+/** Review progress for project cards: assumptions decided and questions answered in the current PRD. */
+function reviewProgress(prd: EnrichedProject['prd']) {
+  const idx = prd?.contentIndex;
+  if (!idx) return null;
+  const status = new Map((prd.assumptionReviews ?? []).map((r) => [r.assumptionId, r.status]));
+  const answered = new Set(
+    (prd.questionAnswers ?? []).filter((a) => (a.answer && a.answer.trim()) || (a.selectedOptions && a.selectedOptions.length)).map((a) => a.questionId),
+  );
+  return {
+    functionalRequirements: idx.functionalRequirements,
+    userStories: idx.userStories,
+    assumptions: idx.assumptionIds.length,
+    assumptionsConfirmed: idx.assumptionIds.filter((id) => status.get(id) === 'confirmed').length,
+    assumptionsRejected: idx.assumptionIds.filter((id) => status.get(id) === 'rejected').length,
+    questions: idx.questionIds.length,
+    questionsAnswered: idx.questionIds.filter((id) => answered.has(id)).length,
+    requiredQuestions: idx.requiredQuestionIds.length,
+    requiredQuestionsAnswered: idx.requiredQuestionIds.filter((id) => answered.has(id)).length,
+  };
+}
 
 export function toProjectDto(p: EnrichedProject) {
   return {
@@ -56,6 +86,7 @@ export function toProjectDto(p: EnrichedProject) {
       generationError: p.prd?.generationError ?? null,
       lastGeneratedAt: p.prd?.lastGeneratedAt ?? null,
       approvedAt: p.prd?.approvedAt ?? null,
+      review: reviewProgress(p.prd),
     },
     createdAt: p.createdAt,
     updatedAt: p.updatedAt,
@@ -134,6 +165,8 @@ export async function deleteProject(orgId: Types.ObjectId, projectId: string) {
     ProductBriefModel.deleteMany({ project: project._id, organization: orgId }),
     PrdModel.deleteMany({ project: project._id, organization: orgId }),
     PrdVersionModel.deleteMany({ project: project._id, organization: orgId }),
+    PrdRefinementModel.deleteMany({ project: project._id, organization: orgId }),
+    deleteProjectDocuments(orgId, project._id),
   ]);
 }
 
