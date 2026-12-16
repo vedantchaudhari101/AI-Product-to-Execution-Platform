@@ -70,9 +70,11 @@ PRD generation needs an LLM API key. **Without one, everything else works**, and
 
 | Provider | Settings |
 |---|---|
-| Anthropic Claude (recommended) | `LLM_PROVIDER=anthropic`, `LLM_API_KEY=sk-ant-...`. `LLM_MODEL` defaults to `claude-opus-5-5`. |
+| Google Gemini (default) | `GEMINI_API_KEY=...` and optionally `GEMINI_MODEL` (defaults to `gemini-3.8-flash`). `LLM_PROVIDER` can stay unset: Gemini is picked whenever `GEMINI_API_KEY` is present. |
+| Anthropic Claude | `LLM_PROVIDER=anthropic`, `LLM_API_KEY=sk-ant-...`. `LLM_MODEL` defaults to `claude-opus-5-5`. |
 | OpenAI or any OpenAI-compatible API (Azure proxy, Groq, Ollama, ...) | `LLM_PROVIDER=openai`, `LLM_API_KEY=...`, `LLM_MODEL=<model>`, optional `LLM_BASE_URL`. |
 
+- **Gemini** uses the official `@google/genai` SDK (`backend/src/modules/ai/gemini.service.ts`) with JSON output (`responseMimeType: application/json` + `responseJsonSchema`), retries on 429/5xx, and maps blocked, truncated, invalid-key, unknown-model, quota and timeout failures to clear errors. `GeminiService` is reusable: `generateJson()` for any schema, `generatePrd()` for a validated PRD. The key is sent in a request header, only from the backend, and is redacted from error messages.
 - **Anthropic** uses the official SDK with structured outputs (`output_config.format: json_schema`), streaming (PRDs are long), and server-side refusal fallbacks (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`), so a declined request is retried on a fallback model automatically. Remove `fallbacks`/`betas` in `anthropic.provider.ts` if you don't want that.
 - **OpenAI-compatible** uses JSON mode with the schema in the prompt.
 - Either way, the response is validated with Zod on the server before anything is saved.
@@ -96,7 +98,7 @@ PRD generation needs an LLM API key. **Without one, everything else works**, and
 │   │   │   ├── organizations/          orgs, members, roles, join codes
 │   │   │   ├── projects/               projects, list/search/filter, dashboard stats
 │   │   │   ├── requirements/           product brief, PRD, PRD versions, approval
-│   │   │   └── ai/                     provider interface, Anthropic + OpenAI providers, PRD schema, prompt
+│   │   │   └── ai/                     provider interface, Gemini service + Anthropic/OpenAI providers, PRD schema, prompt
 │   │   ├── routes/index.ts             mounts all module routers under /api
 │   │   └── utils/                      AppError, response envelope, ObjectId validation, in-process job runner
 │   ├── tests/                          Vitest + Supertest against a real MongoDB
@@ -295,7 +297,8 @@ See `.env.example` for the full annotated list.
 | `JWT_ACCESS_TTL`, `REFRESH_TOKEN_TTL_DAYS` | no | Defaults 15m / 7 |
 | `COOKIE_SECURE`, `COOKIE_SAMESITE`, `COOKIE_DOMAIN` | no | Cookie overrides (Secure is forced on in production) |
 | `GOOGLE_CLIENT_ID` | for Google login | OAuth web client ID |
-| `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL`, `LLM_BASE_URL`, `LLM_TIMEOUT_MS`, `LLM_MAX_TOKENS` | for PRD generation | See [Configuring the LLM](#configuring-the-llm) |
+| `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_MAX_OUTPUT_TOKENS` | for PRD generation with Gemini | See [Configuring the LLM](#configuring-the-llm) |
+| `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL`, `LLM_BASE_URL`, `LLM_TIMEOUT_MS`, `LLM_MAX_TOKENS` | for other providers | See [Configuring the LLM](#configuring-the-llm) |
 | `VITE_API_URL` (frontend) | no | Only if the API is on another origin; defaults to same-origin `/api` |
 | `VITE_API_PROXY_TARGET` (frontend dev) | no | Where Vite proxies `/api` (compose sets `http://backend:4000`) |
 
@@ -346,7 +349,7 @@ cd e2e && npm install && CHROME_PATH=/path/to/chrome npm test
 
 ## Known limitations
 
-- **Real LLM generation was not exercised end to end.** No API key was available while building. The Anthropic and OpenAI providers are tested against local servers that speak each vendor's wire format, and the full UI flow was tested with a scripted provider. Set `LLM_PROVIDER`/`LLM_API_KEY` and generate once to confirm with your account.
+- **Real LLM generation was not exercised end to end.** No API key was available while building. The Gemini, Anthropic and OpenAI providers are tested against local servers that speak each vendor's wire format, and the full UI flow was tested with a scripted provider. Set `GEMINI_API_KEY` (or `LLM_PROVIDER`/`LLM_API_KEY`) and generate once to confirm with your account.
 - **Google sign-in** was tested with a stubbed token verifier. It needs a real `GOOGLE_CLIENT_ID` (with `http://localhost:5173` as an authorized origin) to try in the browser.
 - **Members are added only if they already have an account** (or via the join code). Email invitations are not implemented.
 - **Background generation runs in-process.** If the server restarts mid-generation, that run is marked failed on boot and can be retried. A durable queue (Redis/RabbitMQ) is planned for Phase 2.

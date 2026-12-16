@@ -59,7 +59,7 @@ export async function getPrd(orgId: Types.ObjectId, projectId: string) {
 
 export function assertAIConfigured() {
   if (!getAIStatus().configured) {
-    throw new AppError(503, 'AI_NOT_CONFIGURED', 'AI generation is not configured on the server. An administrator must set LLM_PROVIDER and LLM_API_KEY.');
+    throw new AppError(503, 'AI_NOT_CONFIGURED', 'AI generation is not configured on the server. An administrator must set GEMINI_API_KEY (or LLM_PROVIDER and LLM_API_KEY) in the backend .env.');
   }
 }
 
