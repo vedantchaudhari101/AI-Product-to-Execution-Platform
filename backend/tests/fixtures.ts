@@ -147,33 +147,39 @@ export function refinementResponse(
   };
 }
 
-/** A refinement that adds a refund module: one new FR, one new epic and one new story. */
+const nextId = (ids: string[], prefix: string, width: number) =>
+  `${prefix}-${String(Math.max(0, ...ids.map((i) => Number(i.split('-')[1]) || 0)) + 1).padStart(width, '0')}`;
+
+/** A refinement that adds a refund module: one new FR, one new epic and one new story (next free IDs). */
 export function addRefundsRefinement(base: PrdContent = validPrd): RefinementOutput {
+  const fr = nextId(base.functionalRequirements.map((r) => r.id), 'FR', 3);
+  const ep = nextId(base.epics.map((e) => e.id), 'EP', 2);
+  const us = nextId(base.userStories.map((x) => x.id), 'US', 3);
   return refinementResponse(
     {
       functionalRequirements: [
         ...base.functionalRequirements,
         {
-          id: 'FR-003',
+          id: fr,
           title: 'Refund requests',
           description: 'Customers can request a refund for a cancelled or incorrect order.',
           priority: 'should',
           module: 'Refunds',
           acceptanceCriteria: ['A refund request is linked to an order', 'The customer sees the refund status'],
-          relatedStoryIds: ['US-003'],
+          relatedStoryIds: [us],
           source: 'user_brief',
           sourceRef: 'Refinement request',
         },
       ],
-      epics: [...base.epics, { id: 'EP-03', title: 'Refunds', description: 'Refund management.', businessValue: 'Builds customer trust.' }],
+      epics: [...base.epics, { id: ep, title: 'Refunds', description: 'Refund management.', businessValue: 'Builds customer trust.' }],
       userStories: [
         ...base.userStories,
         {
-          id: 'US-003',
+          id: us,
           title: 'Request a refund',
           description: 'As a customer, I want to request a refund, so that I get my money back for a wrong order.',
           priority: 'should',
-          epicId: 'EP-03',
+          epicId: ep,
           acceptanceCriteria: ['Given a delivered order, I can request a refund within 24 hours'],
           source: 'user_brief',
           sourceRef: 'Refinement request',

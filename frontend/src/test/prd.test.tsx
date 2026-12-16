@@ -1,52 +1,144 @@
-import { render, screen, fireEvent } from '@testing-library/react';
-import { PrdDocument } from '@/components/prd/PrdDocument';
-import { nextId } from '@/components/prd/editors';
+import { render, screen, fireEvent, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { PrdDocumentView } from '@/components/workspace/PrdDocumentView';
+import { AssumptionCheckbox } from '@/components/workspace/AssumptionsPanel';
+import { DiffView } from '@/components/workspace/DiffView';
+import { DOC_SECTIONS } from '@/components/workspace/meta';
+import { validateFile, formatBytes } from '@/components/documents/DocumentUploader';
 import { registerSchema } from '@/pages/RegisterPage';
-import type { PrdContent } from '@/api/types';
+import type { PrdContent, PrdDiff } from '@/api/types';
+
+const wrap = (ui: ReactNode) => render(<TooltipProvider>{ui}</TooltipProvider>);
+const src = { source: 'user_brief' as const, sourceRef: '' };
 
 const content: PrdContent = {
-  overview: {
-    productName: 'FoodDash',
-    summary: 'Food delivery MVP',
-    problemStatement: 'Ordering is fragmented',
-    targetAudience: ['Urban customers'],
-    goals: ['Launch in 10 weeks'],
-    assumptions: [
-      { statement: 'Team of 6', origin: 'user_provided' },
-      { statement: 'Third-party payments', origin: 'ai_inferred' },
-    ],
-  },
-  functionalRequirements: [{ id: 'FR-001', title: 'Register', description: 'Users register', priority: 'must', module: 'Accounts' }],
-  nonFunctionalRequirements: [{ id: 'NFR-001', category: 'security', title: 'Secure', description: 'Secure payments', priority: 'must', isAssumption: false }],
-  epics: [{ id: 'EP-01', title: 'Accounts', description: 'Auth', businessValue: 'Enables ordering' }],
-  userStories: [
-    { id: 'US-001', title: 'Sign up', description: 'As a customer, I want to sign up, so that I can order.', priority: 'must', epicId: 'EP-01', acceptanceCriteria: ['Account is created'] },
+  productName: 'FoodDash',
+  executiveSummary: 'Food delivery MVP for local restaurants.',
+  productVision: 'The easiest way to order locally.',
+  problemStatement: 'Ordering is fragmented.',
+  goals: [{ id: 'G-01', goal: 'Launch in 10 weeks', successMetric: 'Live by March', ...src }],
+  targetAudience: ['Urban customers'],
+  personas: [{ id: 'PER-01', name: 'Priya', role: 'Customer', description: 'Orders dinner on weekdays.', goals: [], painPoints: [], source: 'ai_assumption', sourceRef: '' }],
+  scope: { summary: 'One city.', inScope: [{ id: 'SC-01', feature: 'Ordering', description: 'Cart and checkout', priority: 'must', ...src }], outOfScope: [{ feature: 'Native apps', reason: 'Web first', ...src }] },
+  userJourneys: [{ id: 'UJ-01', title: 'Place an order', personaId: 'PER-01', steps: ['Browse', 'Pay'], outcome: 'Order placed' }],
+  functionalRequirements: [
+    { id: 'FR-001', title: 'Register', description: 'Users register', priority: 'must', module: 'Accounts', acceptanceCriteria: ['Account is created'], relatedStoryIds: ['US-001'], source: 'uploaded_document', sourceRef: 'spec.pdf' },
   ],
-  constraintsAndAssumptions: { technicalAssumptions: [], productAssumptions: [], limitations: [], openQuestions: ['Which payment provider?'] },
+  nonFunctionalRequirements: [{ id: 'NFR-001', category: 'security', title: 'Secure', description: 'Secure payments', priority: 'must', isAssumption: true, acceptanceCriteria: [], ...src }],
+  epics: [{ id: 'EP-01', title: 'Accounts', description: 'Auth', businessValue: 'Enables ordering' }],
+  userStories: [{ id: 'US-001', title: 'Sign up', description: 'As a customer, I want to sign up, so that I can order.', priority: 'must', epicId: 'EP-01', acceptanceCriteria: ['Account is created'], ...src }],
+  businessRules: [{ id: 'BR-01', rule: 'One restaurant per order', rationale: '', ...src }],
+  technicalConstraints: [],
+  externalDependencies: [{ id: 'DEP-01', name: 'Stripe', type: 'third_party_service', purpose: 'Payments', source: 'clarification_answer', sourceRef: 'Q-01' }],
+  assumptions: [
+    { id: 'A-01', statement: 'Customers must register before ordering.', category: 'product', rationale: '', impactIfWrong: '' },
+    { id: 'A-02', statement: 'Payments use a third-party gateway.', category: 'technical', rationale: '', impactIfWrong: '' },
+  ],
+  clarificationQuestions: [{ id: 'Q-01', question: 'Which payment provider?', context: '', type: 'single_choice', options: ['Stripe', 'Razorpay'], required: true, relatedSection: '' }],
+  risks: [{ id: 'R-01', risk: 'Slow onboarding', likelihood: 'medium', impact: 'high', mitigation: 'Self-serve form' }],
+  mvpRecommendations: { summary: 'Ship ordering first.', recommendations: [] },
 };
 
-describe('PrdDocument', () => {
-  it('distinguishes user-provided information from AI assumptions', () => {
-    render(<PrdDocument content={content} />);
-    expect(screen.getByText('Food delivery MVP')).toBeInTheDocument();
-    expect(screen.getByText('From brief')).toBeInTheDocument();
-    expect(screen.getByText('AI assumption')).toBeInTheDocument();
+describe('PRD document view', () => {
+  it('renders all 20 sections with anchors in order', () => {
+    const { container } = wrap(<PrdDocumentView content={content} />);
+    const sections = container.querySelectorAll('section[data-prd-section]');
+    expect(sections).toHaveLength(20);
+    expect(Array.from(sections, (s) => s.id)).toEqual(DOC_SECTIONS.map((s) => s.id));
+    expect(screen.getByText('Food delivery MVP for local restaurants.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Clarification questions/ })).toBeInTheDocument();
   });
 
-  it('edits fields through onChange in edit mode', () => {
+  it('labels where information came from', () => {
+    wrap(<PrdDocumentView content={content} />);
+    expect(screen.getAllByText('From brief').length).toBeGreaterThan(0);
+    expect(screen.getByText('Target to confirm')).toBeInTheDocument();
+  });
+
+  it('shows pending, confirmed and rejected assumption states and answered questions', () => {
+    wrap(
+      <PrdDocumentView
+        content={content}
+        reviews={[{ assumptionId: 'A-02', statement: content.assumptions[1].statement, status: 'rejected', note: 'We process cards ourselves', updatedAt: '' }]}
+        answers={[{ questionId: 'Q-01', question: 'Which payment provider?', answer: '', selectedOptions: ['Stripe'], status: 'answered', incorporatedInVersion: null, updatedAt: '' }]}
+      />,
+    );
+    const section = document.getElementById('assumptions')!;
+    expect(within(section).getByText('Pending review')).toBeInTheDocument();
+    expect(within(section).getByText('Rejected')).toBeInTheDocument();
+    expect(within(section).getByText(/We process cards ourselves/)).toBeInTheDocument();
+    expect(within(document.getElementById('clarificationQuestions')!).getByText(/Stripe/)).toBeInTheDocument();
+  });
+
+  it('collapses a section from its heading', () => {
+    const onToggle = vi.fn();
+    wrap(<PrdDocumentView content={content} collapsed={new Set(['risks'])} onToggle={onToggle} />);
+    expect(screen.queryByText('Self-serve form')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Risks and challenges/ }));
+    expect(onToggle).toHaveBeenCalledWith('risks');
+  });
+});
+
+describe('assumption checkbox', () => {
+  it('checks to confirm, unchecks to reject, and never treats pending as confirmed', () => {
     const onChange = vi.fn();
-    render(<PrdDocument content={content} editing onChange={onChange} />);
-    fireEvent.change(screen.getByLabelText('Summary'), { target: { value: 'New summary' } });
-    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ overview: expect.objectContaining({ summary: 'New summary' }) }));
+    const { rerender } = render(<AssumptionCheckbox status="pending" onChange={onChange} label="x" />);
+    const box = screen.getByRole('checkbox');
+    expect(box).toHaveAttribute('aria-checked', 'false');
+    expect(box).toHaveAttribute('data-status', 'pending');
+    fireEvent.click(box);
+    expect(onChange).toHaveBeenLastCalledWith('confirmed');
+    rerender(<AssumptionCheckbox status="confirmed" onChange={onChange} label="x" />);
+    expect(screen.getByRole('checkbox')).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(onChange).toHaveBeenLastCalledWith('rejected');
+  });
+});
+
+describe('diff view', () => {
+  it('shows added, removed and changed items per section and lists preserved sections', () => {
+    const diff: PrdDiff = {
+      changedSections: ['functionalRequirements'],
+      totals: { added: 1, removed: 1, modified: 1 },
+      sections: [
+        {
+          key: 'functionalRequirements', title: 'Functional requirements', changed: true, kind: 'list', counts: { added: 1, removed: 1, modified: 1 },
+          items: [
+            { id: 'FR-003', label: 'Refund requests', change: 'added', after: { title: 'Refund requests' } },
+            { id: 'FR-002', label: 'Old feature', change: 'removed', before: { title: 'Old feature' } },
+            { id: 'FR-001', label: 'Register', change: 'modified', fields: ['title'], before: { title: 'Register' }, after: { title: 'Sign up' } },
+          ],
+        },
+        { key: 'risks', title: 'Risks and challenges', changed: false, kind: 'list', counts: { added: 0, removed: 0, modified: 0 }, items: [] },
+      ],
+    };
+    render(<DiffView diff={diff} descriptions={{ functionalRequirements: 'Added refunds' }} />);
+    expect(screen.getAllByText('Refund requests').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Old feature').length).toBeGreaterThan(0);
+    expect(screen.getByText('Sign up')).toBeInTheDocument();
+    expect(screen.getAllByText('+1 added')).toHaveLength(2);
+    expect(screen.getByText('Added refunds')).toBeInTheDocument();
+    expect(screen.getByText(/Unchanged and preserved: Risks and challenges/)).toBeInTheDocument();
+  });
+});
+
+describe('document upload validation', () => {
+  const file = (name: string, size: number) => new File([new Uint8Array(size)], name);
+  it('accepts PDF, DOCX and DOC within the size limit', () => {
+    expect(validateFile(file('spec.pdf', 100))).toBeNull();
+    expect(validateFile(file('Spec.DOCX', 100))).toBeNull();
+    expect(validateFile(file('legacy.doc', 100))).toBeNull();
+  });
+  it('rejects other types, empty files and files over 10 MB', () => {
+    expect(validateFile(file('notes.txt', 10))).toMatch(/not supported/);
+    expect(validateFile(file('spec.pdf', 0))).toMatch(/empty/);
+    expect(validateFile(file('big.pdf', 11 * 1024 * 1024))).toMatch(/limit is 10 MB/);
+    expect(formatBytes(1536)).toBe('1.5 KB');
   });
 });
 
 describe('helpers', () => {
-  it('generates the next sequential id', () => {
-    expect(nextId(['FR-001', 'FR-009'], 'FR', 3)).toBe('FR-010');
-    expect(nextId([], 'EP', 2)).toBe('EP-01');
-  });
-
   it('validates registration input like the backend', () => {
     expect(registerSchema.safeParse({ name: 'Ada', email: 'ada@example.com', password: 'Password1' }).success).toBe(true);
     expect(registerSchema.safeParse({ name: 'Ada', email: 'ada@example.com', password: 'password' }).success).toBe(false);

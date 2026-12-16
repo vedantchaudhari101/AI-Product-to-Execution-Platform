@@ -76,3 +76,46 @@ export async function api<T>(path: string, opts: Options = {}): Promise<T> {
 }
 
 export const errorMessage = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong');
+
+/**
+ * Uploads one file as multipart/form-data with progress events. Uses XHR because fetch has no
+ * upload progress. Retries once after refreshing an expired access token.
+ */
+export function uploadFile<T>(path: string, file: File, onProgress?: (fraction: number) => void, signal?: AbortSignal): Promise<T> {
+  const send = () =>
+    new Promise<{ status: number; body: unknown }>((resolve, reject) => {
+      const { accessToken, activeOrgId } = useAuthStore.getState();
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `${BASE}${path}`);
+      xhr.withCredentials = true;
+      if (accessToken) xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`);
+      if (activeOrgId) xhr.setRequestHeader('X-Organization-Id', activeOrgId);
+      xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
+      xhr.onload = () => {
+        let body: unknown = null;
+        try {
+          body = JSON.parse(xhr.responseText);
+        } catch {
+          /* non-JSON error page */
+        }
+        resolve({ status: xhr.status, body });
+      };
+      xhr.onerror = () => reject(new ApiError(0, 'NETWORK_ERROR', 'Upload failed. Check your connection and try again.'));
+      xhr.onabort = () => reject(new ApiError(0, 'ABORTED', 'Upload cancelled'));
+      signal?.addEventListener('abort', () => xhr.abort());
+      const form = new FormData();
+      form.append('file', file);
+      xhr.send(form);
+    });
+
+  return (async () => {
+    let res = await send();
+    if (res.status === 401 && (await refreshSession())) res = await send();
+    const json = res.body as { success?: boolean; data?: T; error?: { code?: string; message?: string } } | null;
+    if (res.status < 200 || res.status >= 300 || !json?.success) {
+      const err = json?.error ?? {};
+      throw new ApiError(res.status, err.code ?? 'UNKNOWN', err.message ?? `Upload failed (${res.status})`);
+    }
+    return json.data as T;
+  })();
+}

@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router';
+import { Link, NavLink, Outlet, useMatch, useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronsUpDown, FolderKanban, LayoutDashboard, LogOut, Menu, Plus, Settings, UserRound, X } from 'lucide-react';
+import { Check, ChevronsUpDown, FolderKanban, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, Settings, UserRound, X } from 'lucide-react';
 import { useCan, useLogout } from '@/api/hooks';
 import { useActiveOrg, useAuthStore } from '@/stores/auth';
 import { cn, initials } from '@/lib/utils';
@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Logo } from './Logo';
 import { ROLE_LABELS } from './StatusBadge';
 
@@ -91,13 +92,20 @@ const nav = [
   { to: '/settings', label: 'Settings', icon: Settings, end: false },
 ];
 
-function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+function Sidebar({ onNavigate, onCollapse }: { onNavigate?: () => void; onCollapse?: () => void }) {
   const can = useCan();
   return (
     <div className="flex h-full flex-col gap-4 p-3">
-      <Link to="/" className="px-2 pt-1" onClick={onNavigate}>
-        <Logo />
-      </Link>
+      <div className="flex items-center justify-between px-2 pt-1">
+        <Link to="/" onClick={onNavigate}>
+          <Logo />
+        </Link>
+        {onCollapse && (
+          <Button variant="ghost" size="icon-sm" onClick={onCollapse} aria-label="Collapse sidebar" className="text-muted-foreground">
+            <PanelLeftClose />
+          </Button>
+        )}
+      </div>
       <OrgSwitcher />
       {can('project:create') && (
         <Button asChild className="w-full justify-start" onClick={onNavigate}>
@@ -131,12 +139,80 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
+/** Icon-only rail used when the sidebar is collapsed (and by default in the PRD workspace). */
+function SidebarRail({ onExpand }: { onExpand: () => void }) {
+  const can = useCan();
+  const active = useActiveOrg();
+  const user = useAuthStore((s) => s.user);
+  const item = (to: string, label: string, Icon: typeof Plus, end = false) => (
+    <Tooltip key={to}>
+      <TooltipTrigger asChild>
+        <NavLink
+          to={to}
+          end={end}
+          aria-label={label}
+          className={({ isActive }) =>
+            cn('flex size-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground', isActive && 'bg-card text-foreground shadow-xs ring-1 ring-border')
+          }
+        >
+          <Icon className="size-4" />
+        </NavLink>
+      </TooltipTrigger>
+      <TooltipContent side="right">{label}</TooltipContent>
+    </Tooltip>
+  );
+  return (
+    <div className="flex h-full flex-col items-center gap-3 py-3">
+      <Link to="/" aria-label="Dashboard"><Logo withText={false} /></Link>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <div className="flex size-8 items-center justify-center rounded-md bg-gradient-to-br from-primary to-violet-500 text-[11px] font-semibold text-white">{initials(active?.name ?? '?')}</div>
+        </TooltipTrigger>
+        <TooltipContent side="right">{active?.name}</TooltipContent>
+      </Tooltip>
+      {can('project:create') && item('/projects/new', 'New project', Plus)}
+      <div className="h-px w-6 bg-border" />
+      {nav.map((n) => item(n.to, n.label, n.icon, n.end))}
+      <div className="mt-auto flex flex-col items-center gap-2">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="icon-sm" onClick={onExpand} aria-label="Expand sidebar" className="text-muted-foreground"><PanelLeftOpen /></Button>
+          </TooltipTrigger>
+          <TooltipContent side="right">Expand sidebar</TooltipContent>
+        </Tooltip>
+        {user && (
+          <Link to="/settings" aria-label="Profile and settings">
+            <Avatar className="size-8">
+              {user.avatarUrl && <AvatarImage src={user.avatarUrl} alt="" />}
+              <AvatarFallback className="text-[11px]">{initials(user.name)}</AvatarFallback>
+            </Avatar>
+          </Link>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const COLLAPSE_KEY = 'blueprint.sidebar';
+
 export function AppShell() {
   const [open, setOpen] = useState(false);
+  // The PRD workspace needs the width, so it starts with the rail; users can still expand it.
+  const workspace = !!useMatch('/projects/:id/prd');
+  const [pref, setPref] = useState<'expanded' | 'collapsed' | null>(() => (localStorage.getItem(COLLAPSE_KEY) as 'expanded' | 'collapsed' | null) ?? null);
+  const collapsed = pref ? pref === 'collapsed' : workspace;
+  const setCollapsed = (c: boolean) => {
+    const v = c ? 'collapsed' : 'expanded';
+    localStorage.setItem(COLLAPSE_KEY, v);
+    setPref(v);
+  };
   return (
-    <div className="min-h-screen lg:grid lg:grid-cols-[260px_1fr]">
-      <aside className="sticky top-0 hidden h-screen border-r bg-sidebar lg:block">
-        <Sidebar />
+    <div
+      className={cn('min-h-screen lg:grid', collapsed ? 'lg:grid-cols-[60px_1fr]' : 'lg:grid-cols-[260px_1fr]')}
+      style={{ '--sidebar-w': collapsed ? '60px' : '260px' } as React.CSSProperties}
+    >
+      <aside className="sticky top-0 z-30 hidden h-screen border-r bg-sidebar lg:block">
+        {collapsed ? <SidebarRail onExpand={() => setCollapsed(false)} /> : <Sidebar onCollapse={() => setCollapsed(true)} />}
       </aside>
       <header className="sticky top-0 z-30 flex items-center justify-between border-b bg-card/80 px-4 py-2.5 backdrop-blur lg:hidden">
         <Logo />
@@ -156,9 +232,13 @@ export function AppShell() {
         </div>
       )}
       <main className="min-w-0">
-        <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
+        {workspace ? (
           <Outlet />
-        </div>
+        ) : (
+          <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
+            <Outlet />
+          </div>
+        )}
       </main>
     </div>
   );

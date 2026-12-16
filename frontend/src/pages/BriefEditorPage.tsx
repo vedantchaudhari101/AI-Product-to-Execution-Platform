@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
-import { ArrowLeft, CheckCircle2, Save, Sparkles } from 'lucide-react';
-import { useAIStatus, useBrief, useCan, useProject, useSaveBrief, useSubmitBrief, type BriefInput } from '@/api/hooks';
+import { ArrowLeft, CheckCircle2, FileStack, Layers, PenLine, Save, Sparkles } from 'lucide-react';
+import { useAIStatus, useBrief, useCan, useDocuments, useProject, useSaveBrief, useSubmitBrief, type BriefInput } from '@/api/hooks';
 import type { Brief } from '@/api/types';
 import { ApiError, errorMessage } from '@/lib/api';
 import { timeAgo, toDateInput } from '@/lib/utils';
 import { PageHeader } from '@/components/PageHeader';
 import { ListEditor } from '@/components/ListEditor';
+import { DocumentUploader } from '@/components/documents/DocumentUploader';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -20,6 +22,13 @@ import {
 } from '@/components/ui/alert-dialog';
 
 const MIN_DESCRIPTION = 30;
+
+type InputMode = 'brief' | 'document' | 'both';
+const MODES: { value: InputMode; title: string; text: string; icon: typeof PenLine }[] = [
+  { value: 'brief', title: 'Write a brief', text: 'Describe the product in your own words.', icon: PenLine },
+  { value: 'document', title: 'Upload documents', text: 'Use an existing PDF or Word spec.', icon: FileStack },
+  { value: 'both', title: 'Combine both', text: 'Upload a spec and add your own notes.', icon: Layers },
+];
 
 type FormState = {
   projectName: string;
@@ -77,6 +86,11 @@ export function BriefEditorPage() {
   const [form, setForm] = useState<FormState | null>(null);
   const [errors, setErrors] = useState<Partial<Record<keyof FormState, string>>>({});
   const [confirm, setConfirm] = useState(false);
+  const documents = useDocuments(id);
+  const usableDocs = (documents.data ?? []).filter((d) => d.usableForGeneration).length;
+  const [mode, setMode] = useState<InputMode | null>(null);
+  const activeMode: InputMode = mode ?? ((documents.data?.length ?? 0) > 0 ? 'both' : 'brief');
+  const showUploader = activeMode !== 'brief';
 
   useEffect(() => {
     if (brief.data && !form) setForm(fromBrief(brief.data));
@@ -118,8 +132,12 @@ export function BriefEditorPage() {
 
   const doSubmit = async () => {
     setConfirm(false);
-    if (form.productDescription.trim().length < MIN_DESCRIPTION) {
-      setErrors({ productDescription: `Describe the product in at least ${MIN_DESCRIPTION} characters` });
+    if (form.productDescription.trim().length < MIN_DESCRIPTION && !usableDocs) {
+      setErrors({
+        productDescription: showUploader
+          ? `Upload a readable document or describe the product in at least ${MIN_DESCRIPTION} characters`
+          : `Describe the product in at least ${MIN_DESCRIPTION} characters`,
+      });
       return;
     }
     if (!(await doSave(true))) return;
@@ -153,11 +171,49 @@ export function BriefEditorPage() {
         }
       />
 
+      <div className="mb-6 grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="How do you want to start?">
+        {MODES.map((m) => (
+          <button
+            key={m.value}
+            type="button"
+            role="radio"
+            aria-checked={activeMode === m.value}
+            onClick={() => setMode(m.value)}
+            className={cn(
+              'flex cursor-pointer items-start gap-3 rounded-xl border bg-card p-3.5 text-left shadow-xs transition-all hover:border-primary/40',
+              activeMode === m.value && 'border-primary bg-primary/[0.04] ring-1 ring-primary',
+            )}
+          >
+            <m.icon className={cn('mt-0.5 size-4 shrink-0', activeMode === m.value ? 'text-primary' : 'text-muted-foreground')} />
+            <span>
+              <span className="block text-sm font-medium">{m.title}</span>
+              <span className="block text-xs text-muted-foreground">{m.text}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {showUploader && (
+        <Card className="mb-6 animate-fade-in">
+          <CardHeader>
+            <CardTitle>Requirement documents</CardTitle>
+            <CardDescription>
+              Text is extracted on upload and combined with anything you write below. Scanned PDFs without selectable text are detected and not used.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <DocumentUploader projectId={id} readOnly={readOnly} />
+          </CardContent>
+        </Card>
+      )}
+
       <fieldset disabled={readOnly} className="space-y-6">
         <Card>
           <CardHeader>
-            <CardTitle>The product</CardTitle>
-            <CardDescription>What are you building, and why?</CardDescription>
+            <CardTitle>{activeMode === 'document' ? 'Additional instructions' : 'The product'}</CardTitle>
+            <CardDescription>
+              {activeMode === 'document' ? 'Optional. Anything the documents do not say, or what to focus on.' : 'What are you building, and why?'}
+            </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-5">
             <Field label="Project name" htmlFor="b-name" error={errors.projectName}>
@@ -167,7 +223,11 @@ export function BriefEditorPage() {
               label="Product description"
               htmlFor="b-desc"
               error={errors.productDescription}
-              hint={`${form.productDescription.trim().length} characters · at least ${MIN_DESCRIPTION} needed to generate a PRD`}
+              hint={
+                usableDocs
+                  ? `${form.productDescription.trim().length} characters · optional because ${usableDocs} readable document${usableDocs === 1 ? ' is' : 's are'} uploaded`
+                  : `${form.productDescription.trim().length} characters · at least ${MIN_DESCRIPTION} needed to generate a PRD`
+              }
             >
               <Textarea
                 id="b-desc"
@@ -224,7 +284,7 @@ export function BriefEditorPage() {
       </fieldset>
 
       {!readOnly && (
-        <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-card/90 backdrop-blur lg:left-[260px]">
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-card/90 backdrop-blur lg:left-[var(--sidebar-w)]">
           <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
             <span className="text-[13px] text-muted-foreground">
               {dirty ? 'Unsaved changes' : brief.data?.updatedAt ? `Saved ${timeAgo(brief.data.updatedAt)}` : ''}

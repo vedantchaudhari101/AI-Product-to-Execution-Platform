@@ -158,7 +158,7 @@ export function ProjectOverviewPage() {
                   done={approved}
                   active={hasPrd && !approved}
                   title="Review and approve"
-                  text={approved ? `Approved ${timeAgo(p.prd.approvedAt)}` : 'Edit anything that is off, then approve.'}
+                  text={approved ? `Approved ${timeAgo(p.prd.approvedAt)}` : 'Confirm assumptions, answer questions and refine with AI, then approve.'}
                   action={hasPrd && !approved && <Button size="sm" asChild><Link to={`/projects/${id}/prd`}>Review <ArrowRight /></Link></Button>}
                 />
               </ol>
@@ -169,7 +169,7 @@ export function ProjectOverviewPage() {
             <Card>
               <CardHeader><CardTitle>Product summary</CardTitle></CardHeader>
               <CardContent>
-                <p className="text-sm leading-relaxed text-muted-foreground">{content.overview.summary}</p>
+                <p className="text-sm leading-relaxed text-muted-foreground">{content.executiveSummary}</p>
                 <div className="mt-5 grid gap-3 sm:grid-cols-3">
                   {stats.map((s) => (
                     <div key={s.label} className="rounded-lg border bg-muted/30 p-3">
