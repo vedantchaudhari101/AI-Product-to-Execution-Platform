@@ -97,8 +97,6 @@ function diffSection(key: PrdSectionKey, a: PrdContent, b: PrdContent): SectionD
     const sa = a.scope;
     const sb = b.scope;
     if (sa.summary !== sb.summary) items.push({ id: 'summary', label: 'Scope summary', change: 'modified', fields: ['summary'], before: sa.summary, after: sb.summary });
-    items.push(...diffList(sa.inScope, sb.inScope, byId));
-    items.push(...diffList(sa.outOfScope, sb.outOfScope, (x) => (x as { feature: string }).feature, 'Out of scope: '));
   } else if (key === 'mvpRecommendations') {
     const ma = a.mvpRecommendations;
     const mb = b.mvpRecommendations;

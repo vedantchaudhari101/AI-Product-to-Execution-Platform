@@ -31,8 +31,6 @@ export const validPrd: PrdContent = {
   ],
   scope: {
     summary: 'Customer ordering, restaurant listings, payments and tracking in a single city.',
-    inScope: [{ id: 'SC-01', feature: 'Ordering', description: 'Cart and checkout.', priority: 'must', ...brief }],
-    outOfScope: [{ feature: 'Native mobile apps', reason: 'Web first for v1', ...assumed }],
   },
   userJourneys: [
     {
@@ -123,8 +121,8 @@ export const validPrd: PrdContent = {
   technicalConstraints: [{ id: 'TC-01', constraint: 'Team of 6 developers for 10 weeks.', impact: 'Limits MVP scope.', ...brief }],
   externalDependencies: [{ id: 'DEP-01', name: 'Payment gateway', type: 'third_party_service', purpose: 'Card payments', ...assumed }],
   assumptions: [
-    { id: 'A-01', statement: 'Customers must register before placing an order.', category: 'product', rationale: 'Needed for order history.', impactIfWrong: 'Guest checkout would be required.' },
-    { id: 'A-02', statement: 'A third-party payment gateway will be used.', category: 'technical', rationale: 'Avoids PCI scope.', impactIfWrong: 'Major compliance work.' },
+    { id: 'A-01', statement: 'Customers must register before placing an order.', category: 'product', scopeBoundary: 'none', rationale: 'Needed for order history.', impactIfWrong: 'Guest checkout would be required.' },
+    { id: 'A-02', statement: 'A third-party payment gateway will be used.', category: 'technical', scopeBoundary: 'none', rationale: 'Avoids PCI scope.', impactIfWrong: 'Major compliance work.' },
   ],
   clarificationQuestions: [
     { id: 'Q-01', question: 'Which payment provider is preferred?', context: 'Affects integration work.', type: 'single_choice', options: ['Stripe', 'Razorpay', 'No preference'], required: true, relatedSection: 'externalDependencies' },

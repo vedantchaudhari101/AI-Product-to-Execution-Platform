@@ -24,17 +24,6 @@ export const demoPrd: PrdContent = {
   ],
   scope: {
     summary: 'The MVP covers customer accounts, restaurant listings and menus, cart and checkout with online payment, order management for restaurants and live order tracking for customers, in one launch city on the web.',
-    inScope: [
-      { id: 'SC-01', feature: 'Customer accounts', description: 'Registration, login and saved addresses.', priority: 'must', ...brief },
-      { id: 'SC-02', feature: 'Restaurant discovery', description: 'Listings with cuisine, rating and delivery estimate.', priority: 'must', ...brief },
-      { id: 'SC-03', feature: 'Cart and checkout', description: 'Cart, delivery address and online payment.', priority: 'must', ...brief },
-      { id: 'SC-04', feature: 'Order tracking', description: 'Live order status from accepted to delivered.', priority: 'must', ...doc },
-      { id: 'SC-05', feature: 'Restaurant dashboard', description: 'Accept, prepare and hand over orders; edit menu.', priority: 'should', ...doc },
-    ],
-    outOfScope: [
-      { feature: 'Native iOS and Android apps', reason: 'Web-first for the MVP; responsive web covers mobile users.', ...ai },
-      { feature: 'Loyalty and promotions', reason: 'Not needed to validate the core ordering flow.', ...doc },
-    ],
   },
   userJourneys: [
     {
@@ -156,10 +145,15 @@ export const demoPrd: PrdContent = {
     { id: 'DEP-02', name: 'Maps and geocoding API', type: 'api', purpose: 'Address lookup and delivery radius checks.', ...ai },
   ],
   assumptions: [
-    { id: 'A-01', statement: 'Customers must register before placing an order.', category: 'product', rationale: 'Order history and tracking need an account.', impactIfWrong: 'Guest checkout would need to be designed.' },
-    { id: 'A-02', statement: 'Restaurants use their own delivery riders for the MVP.', category: 'operational', rationale: 'Avoids building rider logistics in 10 weeks.', impactIfWrong: 'A rider app and dispatch would be required.' },
-    { id: 'A-03', statement: 'The launch city has fewer than 200 partner restaurants at launch.', category: 'business', rationale: 'Sizes onboarding and support.', impactIfWrong: 'Self-serve onboarding becomes a must-have.' },
-    { id: 'A-04', statement: 'A hosted payment page is acceptable for checkout.', category: 'technical', rationale: 'Reduces PCI scope.', impactIfWrong: 'An embedded payment form would add compliance work.' },
+    { id: 'A-01', statement: 'Customers must register before placing an order.', category: 'product', scopeBoundary: 'none', rationale: 'Order history and tracking need an account.', impactIfWrong: 'Guest checkout would need to be designed.' },
+    { id: 'A-02', statement: 'Restaurants use their own delivery riders for the MVP.', category: 'operational', scopeBoundary: 'none', rationale: 'Avoids building rider logistics in 10 weeks.', impactIfWrong: 'A rider app and dispatch would be required.' },
+    { id: 'A-03', statement: 'The launch city has fewer than 200 partner restaurants at launch.', category: 'business', scopeBoundary: 'none', rationale: 'Sizes onboarding and support.', impactIfWrong: 'Self-serve onboarding becomes a must-have.' },
+    { id: 'A-04', statement: 'A hosted payment page is acceptable for checkout.', category: 'technical', scopeBoundary: 'none', rationale: 'Reduces PCI scope.', impactIfWrong: 'An embedded payment form would add compliance work.' },
+    { id: 'A-05', statement: 'Customer accounts, restaurant discovery, cart and online checkout are in scope for the MVP.', category: 'scope', scopeBoundary: 'in', rationale: 'Stated in the brief as the core ordering flow.', impactIfWrong: 'The MVP could not take a paid order end to end.' },
+    { id: 'A-06', statement: 'Live order tracking from accepted to delivered is in scope for the MVP.', category: 'scope', scopeBoundary: 'in', rationale: 'Listed as a must-have in fooddash-requirements.docx.', impactIfWrong: 'Customers lose the main transparency promise of the product.' },
+    { id: 'A-07', statement: 'A restaurant dashboard to accept orders and edit menus is in scope, as a should-have.', category: 'scope', scopeBoundary: 'in', rationale: 'From fooddash-requirements.docx; can be simplified if time runs short.', impactIfWrong: 'Restaurants would need another channel to receive orders.' },
+    { id: 'A-08', statement: 'Native iOS and Android apps are out of scope for the MVP.', category: 'scope', scopeBoundary: 'out', rationale: 'Web-first for the 10-week build; responsive web covers mobile users.', impactIfWrong: 'Two more client apps would not fit the timeline.' },
+    { id: 'A-09', statement: 'Loyalty points and promotions are out of scope for the MVP.', category: 'scope', scopeBoundary: 'out', rationale: 'Not needed to validate the core ordering flow (requirements document).', impactIfWrong: 'Marketing features would compete with core delivery work.' },
   ],
   clarificationQuestions: [
     { id: 'Q-01', question: 'Which payment provider should we integrate first?', context: 'Determines integration effort and supported methods (cards, UPI, wallets).', type: 'single_choice', options: ['Razorpay', 'Stripe', 'No preference'], required: true, relatedSection: 'externalDependencies' },

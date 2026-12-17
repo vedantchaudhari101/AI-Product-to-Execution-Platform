@@ -53,7 +53,7 @@ export function SectionNav({
             s.id === 'assumptions' && review.assumptions.pending > 0 ? review.assumptions.pending
               : s.id === 'clarificationQuestions' && review.questions.total - review.questions.answered > 0 ? review.questions.total - review.questions.answered
                 : null;
-          const changed = highlighted?.has(s.id) || (s.id === 'scopeItems' && highlighted?.has('scope')) || (s.id === 'personas' && highlighted?.has('targetAudience'));
+          const changed = highlighted?.has(s.id) || (s.id === 'personas' && highlighted?.has('targetAudience'));
           return (
             <li key={s.id}>
               <a

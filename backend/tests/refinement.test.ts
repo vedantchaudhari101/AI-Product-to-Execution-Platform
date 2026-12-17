@@ -179,14 +179,15 @@ describe('PRD versions', () => {
 
     const prd = (await client.get(base)).body.data;
     expect(prd.content.productName).toBe('FoodDash');
-    expect(prd.content.assumptions).toHaveLength(2);
+    expect(prd.content.assumptions).toHaveLength(3); // two inferred + the v1 limitation as a scope assumption
+    expect(prd.content.assumptions[2]).toMatchObject({ category: 'scope', scopeBoundary: 'out' });
     expect((await client.get(`${base}/versions/1`)).body.data.content.executiveSummary).toMatch(/food delivery/);
 
     const proposal = await refine(client, base, 'Add a restaurant owner persona');
     expect(proposal.status).toBe('ready');
     const accept = await client.post(`${base}/refinements/${proposal.id}/accept`);
     expect(accept.body.data.content.personas[0].name).toBe('Owner');
-    expect(accept.body.data.content.assumptions).toHaveLength(2);
+    expect(accept.body.data.content.assumptions).toHaveLength(3);
   });
 
 });
