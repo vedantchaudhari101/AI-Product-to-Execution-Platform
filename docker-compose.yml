@@ -1,5 +1,9 @@
 # Development stack: MongoDB + backend (hot reload) + frontend (Vite dev server).
 # Usage: cp .env.example .env && docker compose up --build
+#
+# Images are rebuilt on every `docker compose up` (pull_policy: build), so dependencies added in
+# package.json are always installed even when --build is forgotten. Only src/ is bind-mounted; the
+# rest of each app (package.json, node_modules, configs) comes from the image.
 services:
   mongo:
     image: mongo:7
@@ -7,6 +11,7 @@ services:
     ports:
       - "27017:27017"
     volumes:
+      # Named volume: survives rebuilds and `docker compose down`. Only `down -v` deletes it.
       - mongo-data:/data/db
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ ping: 1 }).ok"]
@@ -18,10 +23,16 @@ services:
     build:
       context: ./backend
       target: dev
+    pull_policy: build
     env_file: .env
     environment:
       MONGODB_URI: mongodb://mongo:27017/ai_platform
       PORT: 4000
+      UPLOAD_DIR: /app/uploads
+      # Poll for file changes: inotify events often don't cross Docker Desktop bind mounts
+      # (Windows, some macOS setups), which leaves tsx serving old code. Set to false to save CPU.
+      CHOKIDAR_USEPOLLING: ${DOCKER_FILE_POLLING:-true}
+      CHOKIDAR_INTERVAL: 500
     ports:
       - "4000:4000"
     depends_on:
@@ -29,18 +40,26 @@ services:
         condition: service_healthy
     volumes:
       - ./backend/src:/app/src
+      # Uploaded requirement documents must outlive container rebuilds (their metadata is in MongoDB).
+      - backend-uploads:/app/uploads
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:4000/api/health"]
       interval: 5s
       timeout: 5s
       retries: 20
+    develop:
+      watch:
+        - { action: rebuild, path: ./backend/package.json }
+        - { action: rebuild, path: ./backend/package-lock.json }
 
   frontend:
     build:
       context: ./frontend
       target: dev
+    pull_policy: build
     environment:
       VITE_API_PROXY_TARGET: http://backend:4000
+      VITE_USE_POLLING: ${DOCKER_FILE_POLLING:-true}
     ports:
       - "5173:5173"
     depends_on:
@@ -48,6 +67,13 @@ services:
         condition: service_healthy
     volumes:
       - ./frontend/src:/app/src
+    develop:
+      watch:
+        - { action: rebuild, path: ./frontend/package.json }
+        - { action: rebuild, path: ./frontend/package-lock.json }
+        - { action: rebuild, path: ./frontend/vite.config.ts }
+        - { action: rebuild, path: ./frontend/index.html }
 
 volumes:
   mongo-data:
+  backend-uploads:

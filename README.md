@@ -40,6 +40,22 @@ docker compose up --build
 - MongoDB: `mongodb://localhost:27017/ai_platform`
 
 The compose stack runs the **development** targets (hot reload; `src/` folders are bind-mounted).
+Images are rebuilt on every `docker compose up` (`pull_policy: build`), so new npm dependencies are always
+installed. MongoDB data (`mongo-data`) and uploaded documents (`backend-uploads`) live in named volumes that
+survive rebuilds and `docker compose down`; only `docker compose down -v` deletes them.
+
+File watching polls by default because Docker Desktop bind mounts often don't deliver change events. Set
+`DOCKER_FILE_POLLING=false` in your shell (or `.env`) to turn polling off on Linux.
+
+If the app looks out of date after pulling or switching branches:
+
+```bash
+git branch --show-current && git log --oneline -1   # is the code you expect checked out?
+docker compose up --build -d                          # rebuild images and recreate containers
+docker compose logs backend --tail 50                 # backend must reach "API listening on :4000"
+```
+
+Then hard-refresh the browser (Ctrl+Shift+R / Cmd+Shift+R).
 Both Dockerfiles also have a `prod` target (compiled backend as a non-root user; frontend as static files behind nginx, which proxies `/api`).
 
 ### Without Docker
