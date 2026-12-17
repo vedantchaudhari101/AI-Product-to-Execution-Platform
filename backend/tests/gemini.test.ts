@@ -324,6 +324,74 @@ describe('GeminiService', () => {
     });
   });
 
+  describe('model fallback', () => {
+    const overloaded = apiError(503, 'The model is overloaded. Please try again later.', [], 'UNAVAILABLE');
+    const modelOf = (url: string) => url.match(/models\/([^:]+):/)?.[1];
+
+    it.each([
+      ['overloaded (503)', overloaded],
+      ['out of daily quota', daily429],
+      ['rate limited with a long wait', perMinute429('45s')],
+      ['not available to the key (404)', apiError(404, 'models/gemini-test is not found')],
+    ] as [string, Reply][])('switches to the next model when the primary is %s', async (_label, failure) => {
+      await withGemini(
+        (s) => (modelOf(s.url) === 'gemini-test' ? failure : ok('{"a":1}')),
+        async (svc, seen) => {
+          const result = await svc.generateJson(req);
+          expect(result.data).toEqual({ a: 1 });
+          expect(seen.map((s) => modelOf(s.url))).toEqual(['gemini-test', 'fallback-a']);
+        },
+        { fallbackModels: ['fallback-a', 'fallback-b'] },
+      );
+    });
+
+    it('walks the whole fallback list and reports every model it tried', async () => {
+      await withGemini(
+        () => overloaded,
+        async (svc, seen) => {
+          const err = await svc.generateJson(req).catch((e) => e);
+          expect(err).toMatchObject({ code: 'UNAVAILABLE' });
+          expect(err.message).toMatch(/Models tried: gemini-test, fallback-a, fallback-b\./);
+          const models = seen.map((s) => modelOf(s.url));
+          expect(models.slice(0, 3)).toEqual(['gemini-test', 'fallback-a', 'fallback-b']);
+          // After the list is used up, the last model gets the normal retries (4 attempts + 2 switches).
+          expect(models).toHaveLength(6);
+        },
+        { fallbackModels: ['fallback-a', 'fallback-b'] },
+      );
+    });
+
+    it('does not switch models for errors every model would hit', async () => {
+      await withGemini(
+        () => badKey,
+        async (svc, seen) => {
+          await expect(svc.generateJson(req)).rejects.toMatchObject({ code: 'AUTH_ERROR' });
+          expect(seen).toHaveLength(1);
+        },
+        { fallbackModels: ['fallback-a'] },
+      );
+    });
+
+    it('retries a dropped connection on the same model', async () => {
+      await withGemini(
+        (_s, n) => (n === 1 ? { drop: true } : ok('{"a":1}')),
+        async (svc, seen) => {
+          await svc.generateJson(req);
+          expect(seen.map((s) => modelOf(s.url))).toEqual(['gemini-test', 'gemini-test']);
+        },
+        { fallbackModels: ['fallback-a'] },
+      );
+    });
+
+    it('reports the model that actually answered', async () => {
+      await withGemini(
+        (s) => (modelOf(s.url) === 'gemini-test' ? overloaded : { json: { candidates: [{ content: { parts: [{ text: '{}' }] }, finishReason: 'STOP' }] } }),
+        async (svc) => expect((await svc.generateJson(req)).model).toBe('fallback-a'),
+        { fallbackModels: ['fallback-a'] },
+      );
+    });
+  });
+
   it('maps a refused connection to a retryable NETWORK_ERROR', async () => {
     // Grab a free port and close it again, so nothing is listening there.
     const probe = http.createServer();
