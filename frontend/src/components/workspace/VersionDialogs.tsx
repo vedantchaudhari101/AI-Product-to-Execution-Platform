@@ -121,7 +121,7 @@ export function AdvancedEditDialog({
         </DialogHeader>
         <Textarea value={text} onChange={(e) => setText(e.target.value)} className="h-[55vh] font-mono text-xs leading-5" spellCheck={false} aria-label="PRD JSON" />
         {errors.length > 0 && (
-          <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-900">
+          <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-900">
             <div className="mb-1 flex items-center gap-1.5 font-medium"><AlertTriangle className="size-4" /> Not saved. Fix these first:</div>
             <ul className="list-disc pl-5">{errors.map((e) => <li key={e}>{e}</li>)}</ul>
           </div>

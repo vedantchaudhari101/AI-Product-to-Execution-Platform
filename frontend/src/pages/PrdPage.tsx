@@ -14,7 +14,6 @@ import { EmptyState } from '@/components/EmptyState';
 import { PrdStatusBadge } from '@/components/StatusBadge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import {
@@ -30,26 +29,9 @@ import { HistoryPanel } from '@/components/workspace/HistoryPanel';
 import { ProposalReviewDialog } from '@/components/workspace/ProposalReviewDialog';
 import { AdvancedEditDialog, CompareDialog, VersionViewDialog } from '@/components/workspace/VersionDialogs';
 import { DOC_SECTIONS } from '@/components/workspace/meta';
+import { GenerationProgress } from '@/components/workspace/GenerationProgress';
 
 type PanelTab = 'assistant' | 'assumptions' | 'questions' | 'history';
-
-function GeneratingState() {
-  return (
-    <Card className="mx-auto mt-10 max-w-2xl overflow-hidden">
-      <div className="relative h-1 w-full overflow-hidden bg-primary/10"><div className="absolute inset-y-0 w-1/3 animate-shimmer bg-primary" /></div>
-      <CardContent className="py-10 text-center">
-        <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary"><Sparkles className="size-6 animate-pulse" /></div>
-        <h3 className="font-semibold">Drafting your PRD</h3>
-        <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
-          The AI is writing all 20 sections from your brief and documents. The result is validated before it is saved. This page updates automatically, usually within a few minutes.
-        </p>
-        <div className="mx-auto mt-8 grid max-w-xl gap-2 text-left">
-          {[80, 95, 60, 88, 72].map((w, i) => <Skeleton key={i} className="h-3" style={{ width: `${w}%` }} />)}
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
 
 /** Submit answers + decisions to the AI. Shared by the assumptions and questions panels. */
 function ApplyFooter({ prd, onSubmit, pending }: { prd: Prd; onSubmit: () => void; pending: boolean }) {
@@ -174,13 +156,13 @@ export function PrdPage() {
             aria-selected={tab === t.id}
             onClick={() => setTab(t.id)}
             className={cn(
-              '-mb-px flex cursor-pointer items-center gap-1.5 border-b-2 border-transparent px-2.5 py-2 text-[13px] font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground',
-              tab === t.id && 'border-primary text-foreground',
+              '-mb-px flex cursor-pointer items-center gap-1.5 border-b-[3px] border-transparent px-2.5 py-2.5 font-display text-[13px] font-bold whitespace-nowrap text-muted-foreground transition-colors hover:text-primary',
+              tab === t.id && 'border-primary text-primary',
             )}
           >
             <t.icon className="size-3.5" />
             <span className={cn(tab !== t.id && '@max-[520px]:hidden')}>{t.label}</span>
-            {t.badge ? <span className="rounded-full bg-amber-100 px-1.5 text-[10px] font-semibold text-amber-800">{t.badge}</span> : null}
+            {t.badge ? <span className="rounded-full bg-amber-100 px-1.5 text-[10px] font-bold text-amber-800">{t.badge}</span> : null}
           </button>
         ))}
         <button type="button" onClick={() => setPanelOpen(false)} className="ml-auto cursor-pointer rounded p-1.5 text-muted-foreground hover:bg-muted" aria-label="Close panel">
@@ -207,18 +189,18 @@ export function PrdPage() {
   );
 
   const header = (
-    <header className="sticky top-0 z-20 border-b bg-background/85 backdrop-blur-md max-lg:top-[53px]">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 lg:px-6">
-        <div className="min-w-0 flex-1">
-          <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-xs text-muted-foreground">
-            <Link to="/projects" className="hover:text-foreground">Projects</Link>
+    <header className="sticky top-0 z-20 border-b bg-card/95 shadow-header backdrop-blur-md max-lg:top-[60px]">
+      <div className="flex min-h-[68px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 lg:px-6">
+        <div className="w-full min-w-0 sm:w-auto sm:flex-1">
+          <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
+            <Link to="/projects" className="hover:text-primary">Projects</Link>
             <ChevronRight className="size-3" />
-            <Link to={`/projects/${id}`} className="inline-flex max-w-48 items-center gap-1 truncate hover:text-foreground"><ArrowLeft className="size-3 lg:hidden" />{project.data?.name ?? 'Project'}</Link>
+            <Link to={`/projects/${id}`} className="inline-flex max-w-48 items-center gap-1 truncate hover:text-primary"><ArrowLeft className="size-3 lg:hidden" />{project.data?.name ?? 'Project'}</Link>
             <ChevronRight className="size-3" />
-            <span className="text-foreground">PRD</span>
+            <span className="font-semibold text-primary">PRD</span>
           </nav>
           <div className="mt-0.5 flex flex-wrap items-center gap-2">
-            <h1 className="truncate text-lg font-semibold tracking-tight">{content ? `${content.productName} — Product Requirements` : 'Product Requirements Document'}</h1>
+            <h1 className="truncate text-xl font-extrabold tracking-tight text-ink">{content ? `${content.productName} — Product Requirements` : 'Product Requirements Document'}</h1>
             {content && <Badge variant="outline" className="font-mono">v{prd.currentVersion}</Badge>}
             <PrdStatusBadge generation={prd.generationStatus} approval={prd.approvalStatus} />
           </div>
@@ -261,24 +243,25 @@ export function PrdPage() {
   const banners = (
     <div className="space-y-3">
       {prd.generationStatus === 'failed' && (
-        <div className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900 sm:flex-row sm:items-center">
+        <div className="flex flex-col gap-3 rounded-2xl border-2 border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900 sm:flex-row sm:items-center">
           <AlertTriangle className="size-4 shrink-0" />
           <div className="flex-1"><span className="font-medium">PRD generation failed.</span> {prd.generationError}{content && ' The previous version is still shown.'}</div>
           {can('prd:generate') && !approved && <Button size="sm" variant="outline" onClick={runGenerate} loading={generate.isPending}><RefreshCw /> Try again</Button>}
         </div>
       )}
       {approved && (
-        <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+        <div className="flex items-center gap-3 rounded-2xl border-2 border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
           <Lock className="size-4 shrink-0" /> Approved and read-only (version {prd.approvedVersion}). This is the agreed baseline for engineering planning.
         </div>
       )}
       {generating && content && (
-        <div className="flex items-center gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
-          <Sparkles className="size-4 animate-pulse" /> Generating a new version. You are viewing version {prd.currentVersion} until it finishes.
+        <div>
+          <GenerationProgress compact stage={prd.generationStage} startedAt={prd.generationStartedAt} />
+          <p className="mt-1.5 px-1 text-xs text-muted-foreground">Generating a new version. You are viewing version {prd.currentVersion} until it finishes.</p>
         </div>
       )}
       {prd.activeRefinement?.status === 'ready' && (
-        <div className="flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 sm:flex-row sm:items-center animate-fade-in">
+        <div className="flex flex-col gap-3 rounded-2xl border-2 border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 sm:flex-row sm:items-center animate-pop-in">
           <Sparkles className="size-4 shrink-0 text-amber-600" />
           <div className="flex-1">
             <span className="font-medium">The AI proposed changes to {prd.activeRefinement.changedSections.length} section{prd.activeRefinement.changedSections.length === 1 ? '' : 's'}.</span>{' '}
@@ -288,7 +271,7 @@ export function PrdPage() {
         </div>
       )}
       {prd.activeRefinement?.status === 'generating' && (
-        <div className="flex items-center gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900" role="status">
+        <div className="flex items-center gap-3 rounded-2xl border-2 border-primary/20 bg-primary-soft/60 px-4 py-3 text-sm text-primary-strong" role="status">
           <Sparkles className="size-4 animate-pulse" /> The AI is working on “{prd.activeRefinement.prompt}”. You can keep reading.
         </div>
       )}
@@ -302,7 +285,7 @@ export function PrdPage() {
         <div className="mx-auto max-w-3xl px-4 py-8">
           {banners}
           {generating ? (
-            <GeneratingState />
+            <GenerationProgress stage={prd.generationStage} startedAt={prd.generationStartedAt} />
           ) : (
             <EmptyState
               className="mt-6"
@@ -333,7 +316,7 @@ export function PrdPage() {
       {header}
       <div className={cn('grid', showToc ? 'lg:grid-cols-[230px_minmax(0,1fr)]' : '', wide && isPanelOpen && 'lg:grid-cols-[230px_minmax(0,1fr)_400px]')}>
         {showToc && (
-          <aside className="sticky top-[61px] hidden h-[calc(100vh-61px)] border-r bg-sidebar/50 lg:block">
+          <aside className="sticky top-[69px] hidden h-[calc(100vh-69px)] border-r bg-card lg:block">
             <SectionNav
               content={content}
               review={s}
@@ -345,15 +328,15 @@ export function PrdPage() {
           </aside>
         )}
 
-        <main className="min-w-0 px-4 pb-24 sm:px-8 lg:px-12">
-          <article className="mx-auto max-w-[820px] pt-8">
+        <main className="min-w-0 bg-canvas px-3 pt-6 pb-24 sm:px-6 lg:px-10">
+          <article className="mx-auto max-w-[860px] rounded-3xl border bg-card px-5 pt-7 pb-4 shadow-soft sm:px-10">
             {banners}
             <div className="mt-6 mb-2">
-              <div className="text-xs font-medium tracking-wide text-primary uppercase">Product Requirements Document</div>
-              <h2 className="mt-1 text-3xl font-semibold tracking-tight">{content.productName}</h2>
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-pink px-3 py-1 text-[11px] font-bold tracking-wider text-primary uppercase"><FileText className="size-3.5" /> Product Requirements Document</div>
+              <h2 className="mt-3 text-4xl font-extrabold tracking-tight text-ink">{content.productName}</h2>
               <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
                 <span>Version {prd.currentVersion}</span>
-                <span>{content.functionalRequirements.length} requirements · {content.userStories.length} stories · {content.epics.length} epics</span>
+                <span>{content.functionalRequirements.length} requirements · {content.userStories.length} stories · {content.epics.length} epics · {content.userJourneys.length} journeys · {content.workflows.length} workflows</span>
                 {prd.aiModel && <span>Generated with {prd.aiModel}</span>}
               </div>
               {prd.sources.length > 0 && (
@@ -362,14 +345,14 @@ export function PrdPage() {
                 </div>
               )}
               <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                <button type="button" onClick={() => openPanel('assumptions')} className="flex cursor-pointer items-center gap-3 rounded-xl border bg-card px-3.5 py-2.5 text-left transition-colors hover:border-primary/40">
-                  <Lightbulb className="size-4 text-violet-600" />
-                  <span className="flex-1 text-[13px]"><span className="font-medium">{s.assumptions.pending} assumption{s.assumptions.pending === 1 ? '' : 's'} to review</span><span className="block text-xs text-muted-foreground">{s.assumptions.confirmed} confirmed · {s.assumptions.rejected} rejected</span></span>
-                  <ChevronRight className="size-4 text-muted-foreground" />
+                <button type="button" onClick={() => openPanel('assumptions')} className="group flex cursor-pointer items-center gap-3 rounded-2xl border-2 bg-card px-3.5 py-3 text-left shadow-[0_3px_0_0_var(--border)] transition-all hover:-translate-y-0.5 hover:border-primary/40 active:translate-y-0.5 active:shadow-none">
+                  <span className="flex size-9 items-center justify-center rounded-xl bg-pink text-primary transition-transform group-hover:-rotate-6"><Lightbulb className="size-[18px]" /></span>
+                  <span className="flex-1 text-[13px]"><span className="font-display text-[15px] font-extrabold">{s.assumptions.pending} assumption{s.assumptions.pending === 1 ? '' : 's'} to review</span><span className="block text-xs text-muted-foreground">{s.assumptions.confirmed} confirmed · {s.assumptions.rejected} rejected</span></span>
+                  <ChevronRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
                 </button>
-                <button type="button" onClick={() => openPanel('questions')} className="flex cursor-pointer items-center gap-3 rounded-xl border bg-card px-3.5 py-2.5 text-left transition-colors hover:border-primary/40">
-                  <MessageCircleQuestion className="size-4 text-sky-600" />
-                  <span className="flex-1 text-[13px]"><span className="font-medium">{openQuestions} question{openQuestions === 1 ? '' : 's'} to answer</span><span className="block text-xs text-muted-foreground">{s.questions.requiredAnswered}/{s.questions.required} required answered</span></span>
+                <button type="button" onClick={() => openPanel('questions')} className="group flex cursor-pointer items-center gap-3 rounded-2xl border-2 bg-card px-3.5 py-3 text-left shadow-[0_3px_0_0_var(--border)] transition-all hover:-translate-y-0.5 hover:border-primary/40 active:translate-y-0.5 active:shadow-none">
+                  <span className="flex size-9 items-center justify-center rounded-xl bg-amber-100 text-amber-700 transition-transform group-hover:-rotate-6"><MessageCircleQuestion className="size-[18px]" /></span>
+                  <span className="flex-1 text-[13px]"><span className="font-display text-[15px] font-extrabold">{openQuestions} question{openQuestions === 1 ? '' : 's'} to answer</span><span className="block text-xs text-muted-foreground">{s.questions.requiredAnswered}/{s.questions.required} required answered</span></span>
                   <ChevronRight className="size-4 text-muted-foreground" />
                 </button>
               </div>
@@ -388,13 +371,13 @@ export function PrdPage() {
         </main>
 
         {wide && isPanelOpen && (
-          <aside className="sticky top-[61px] h-[calc(100vh-61px)] min-w-0 border-l animate-slide-in-right">{panel}</aside>
+          <aside className="sticky top-[69px] h-[calc(100vh-69px)] min-w-0 border-l animate-slide-in-right">{panel}</aside>
         )}
       </div>
 
       {!wide && isPanelOpen && (
         <div className="fixed inset-0 z-40">
-          <div className="absolute inset-0 bg-black/25" onClick={() => setPanelOpen(false)} />
+          <div className="absolute inset-0 bg-ink/30 backdrop-blur-[2px]" onClick={() => setPanelOpen(false)} />
           <aside className="absolute inset-y-0 right-0 w-[min(440px,100vw)] border-l shadow-2xl animate-slide-in-right">{panel}</aside>
         </div>
       )}

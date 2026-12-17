@@ -57,7 +57,7 @@ function QuestionCard({
           {q.type === 'single_choice' && (
             <div role="radiogroup" aria-label={q.question} className="grid gap-1.5">
               {q.options.map((o) => (
-                <label key={o} className={cn('flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-[13px] transition-colors hover:bg-muted/50', draft.selectedOptions[0] === o && 'border-primary bg-primary/[0.04]')}>
+                <label key={o} className={cn('flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2 text-[13px] transition-colors hover:bg-muted/50', draft.selectedOptions[0] === o && 'border-primary bg-primary/[0.04]')}>
                   <input type="radio" name={inputName} className="accent-[var(--primary)]" checked={draft.selectedOptions[0] === o} onChange={() => onChange({ ...draft, selectedOptions: [o] })} />
                   {o}
                 </label>
@@ -69,7 +69,7 @@ function QuestionCard({
               {q.options.map((o) => {
                 const on = draft.selectedOptions.includes(o);
                 return (
-                  <label key={o} className={cn('flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-[13px] transition-colors hover:bg-muted/50', on && 'border-primary bg-primary/[0.04]')}>
+                  <label key={o} className={cn('flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2 text-[13px] transition-colors hover:bg-muted/50', on && 'border-primary bg-primary/[0.04]')}>
                     <input
                       type="checkbox"
                       className="accent-[var(--primary)]"

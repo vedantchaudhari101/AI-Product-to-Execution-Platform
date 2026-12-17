@@ -41,13 +41,13 @@ export function SectionNav({
   return (
     <nav aria-label="PRD sections" className="flex h-full flex-col">
       <div className="flex items-center justify-between px-3 pt-4 pb-2">
-        <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Contents</span>
-        <button type="button" onClick={onToggleAll} className="cursor-pointer rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label={allCollapsed ? 'Expand all sections' : 'Collapse all sections'} title={allCollapsed ? 'Expand all' : 'Collapse all'}>
+        <span className="text-[11px] font-bold tracking-[0.12em] text-muted-foreground uppercase">Contents</span>
+        <button type="button" onClick={onToggleAll} className="cursor-pointer rounded-lg p-1.5 text-muted-foreground hover:bg-primary-soft hover:text-primary" aria-label={allCollapsed ? 'Expand all sections' : 'Collapse all sections'} title={allCollapsed ? 'Expand all' : 'Collapse all'}>
           {allCollapsed ? <ChevronsUpDown className="size-3.5" /> : <ChevronsDownUp className="size-3.5" />}
         </button>
       </div>
       <ol className="flex-1 space-y-px overflow-y-auto px-2 pb-6 scrollbar-thin">
-        {DOC_SECTIONS.map((s, i) => {
+        {DOC_SECTIONS.map((s) => {
           const count = sectionCount(content, s.id);
           const badge =
             s.id === 'assumptions' && review.assumptions.pending > 0 ? review.assumptions.pending
@@ -64,17 +64,24 @@ export function SectionNav({
                 }}
                 aria-current={active === s.id ? 'location' : undefined}
                 className={cn(
-                  'group flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground',
-                  active === s.id && 'bg-primary/8 font-medium text-foreground',
+                  'group flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-[13px] font-medium text-muted-foreground transition-all hover:bg-primary-soft/60 hover:text-foreground',
+                  active === s.id && 'bg-primary-soft font-semibold text-primary-strong',
                 )}
               >
-                <span className="w-4 shrink-0 text-right text-[11px] tabular-nums opacity-60">{i + 1}</span>
+                <span
+                  className={cn(
+                    'flex size-6 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground transition-all group-hover:scale-110 group-hover:bg-pink group-hover:text-primary',
+                    active === s.id && 'bg-primary text-white group-hover:bg-primary group-hover:text-white',
+                  )}
+                >
+                  <s.icon className="size-3.5" strokeWidth={2.2} />
+                </span>
                 <span className="min-w-0 flex-1 truncate">{s.title}</span>
-                {changed && <span className="size-1.5 shrink-0 rounded-full bg-amber-400" title="Changed in the pending proposal" />}
+                {changed && <span className="size-2 shrink-0 rounded-full bg-warning" title="Changed in the pending proposal" />}
                 {badge !== null ? (
-                  <span className="rounded-full bg-amber-100 px-1.5 text-[10px] font-semibold text-amber-800 tabular-nums" title="Needs your input">{badge}</span>
+                  <span className="rounded-full bg-amber-100 px-1.5 text-[10px] font-bold text-amber-800 tabular-nums" title="Needs your input">{badge}</span>
                 ) : count !== null ? (
-                  <span className="text-[11px] tabular-nums opacity-50">{count}</span>
+                  <span className="text-[11px] font-semibold tabular-nums opacity-50">{count}</span>
                 ) : null}
               </a>
             </li>

@@ -17,7 +17,7 @@ export function ListEditor({ id, value, onChange, placeholder, disabled }: { id?
       {value.length > 0 && (
         <ul className="grid gap-1.5">
           {value.map((item, i) => (
-            <li key={`${item}-${i}`} className="group flex items-center gap-2 rounded-md border bg-muted/40 py-1.5 pr-1.5 pl-3 text-sm">
+            <li key={`${item}-${i}`} className="group flex items-center gap-2 rounded-xl border-2 bg-pink/50 border-pink-strong/60 py-1.5 pr-1.5 pl-3 text-sm">
               <span className="size-1.5 shrink-0 rounded-full bg-primary/60" />
               <span className="flex-1">{item}</span>
               {!disabled && (

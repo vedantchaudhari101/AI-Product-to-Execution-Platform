@@ -34,7 +34,41 @@ export const validPrd: PrdContent = {
     inScope: [{ id: 'SC-01', feature: 'Ordering', description: 'Cart and checkout.', priority: 'must', ...brief }],
     outOfScope: [{ feature: 'Native mobile apps', reason: 'Web first for v1', ...assumed }],
   },
-  userJourneys: [{ id: 'UJ-01', title: 'Place an order', personaId: 'PER-01', steps: ['Browse restaurants', 'Add items', 'Pay'], outcome: 'Order is placed' }],
+  userJourneys: [
+    {
+      id: 'UJ-01',
+      title: 'Place an order',
+      personaId: 'PER-01',
+      goal: 'Get dinner delivered quickly',
+      trigger: 'Hungry after work',
+      steps: [
+        { action: 'Browse restaurants', systemResponse: 'Shows restaurants that deliver to the address', decision: '' },
+        { action: 'Add items', systemResponse: 'Updates the cart total', decision: '' },
+        { action: 'Pay', systemResponse: 'Confirms the order', decision: 'Card or UPI' },
+      ],
+      outcome: 'Order is placed',
+      scenarios: [{ type: 'failure', atStep: 3, trigger: 'Payment declined', handling: 'Cart is kept and the reason is shown' }],
+      relatedRequirementIds: ['FR-001'],
+      ...assumed,
+    },
+  ],
+  workflows: [
+    {
+      id: 'WF-01',
+      name: 'Order acceptance',
+      description: 'How a restaurant handles a new order.',
+      trigger: 'Customer pays for an order',
+      actors: ['Restaurant', 'System'],
+      steps: [
+        { id: 'S1', type: 'start', label: 'Order paid', actor: 'System', next: [{ to: 'S2', condition: '' }] },
+        { id: 'S2', type: 'decision', label: 'Restaurant accepts?', actor: 'Restaurant', next: [{ to: 'S3', condition: 'Accepted' }, { to: 'S4', condition: 'Declined' }] },
+        { id: 'S3', type: 'end', label: 'Preparation starts', actor: 'Restaurant', next: [] },
+        { id: 'S4', type: 'end', label: 'Customer refunded', actor: 'System', next: [] },
+      ],
+      relatedJourneyIds: ['UJ-01'],
+      ...assumed,
+    },
+  ],
   functionalRequirements: [
     {
       id: 'FR-001',

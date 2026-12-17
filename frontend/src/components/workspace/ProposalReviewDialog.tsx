@@ -40,11 +40,11 @@ export function ProposalReviewDialog({
           ) : r.status === 'generating' ? (
             <div className="flex flex-col items-center py-20 text-center text-sm text-muted-foreground"><Loader2 className="mb-3 size-6 animate-spin text-primary" />Generating the proposal. This usually takes under a minute.</div>
           ) : r.status === 'failed' ? (
-            <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900"><span className="font-medium">The AI could not produce a valid proposal.</span> {r.error}</div>
+            <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900"><span className="font-medium">The AI could not produce a valid proposal.</span> {r.error}</div>
           ) : (
             <div className="space-y-5">
               {r.status !== 'ready' && (
-                <div className="rounded-lg border bg-muted/40 px-4 py-3 text-sm">
+                <div className="rounded-xl border bg-muted/40 px-4 py-3 text-sm">
                   This proposal was <span className="font-medium">{r.status}</span>
                   {r.resultVersion ? ` and saved as version ${r.resultVersion}` : ''}
                   {r.status === 'superseded' ? ' because the PRD changed after it was created. Run the request again to get an up-to-date proposal.' : '.'}
@@ -52,7 +52,7 @@ export function ProposalReviewDialog({
                 </div>
               )}
               {r.warnings.map((w) => (
-                <div key={w} className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"><AlertTriangle className="mt-0.5 size-4 shrink-0" />{w}</div>
+                <div key={w} className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"><AlertTriangle className="mt-0.5 size-4 shrink-0" />{w}</div>
               ))}
               <div className="flex flex-wrap gap-1.5">
                 {r.changedSections.map((s) => <Badge key={s} variant="outline">{SECTION_LABELS[s] ?? s}</Badge>)}

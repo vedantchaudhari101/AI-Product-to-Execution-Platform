@@ -11,7 +11,7 @@ export function AvatarImage({ className, ...props }: React.ComponentProps<typeof
 export function AvatarFallback({ className, ...props }: React.ComponentProps<typeof AvatarPrimitive.Fallback>) {
   return (
     <AvatarPrimitive.Fallback
-      className={cn('flex size-full items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary', className)}
+      className={cn('flex size-full items-center justify-center rounded-full bg-pink text-xs font-bold text-primary', className)}
       {...props}
     />
   );

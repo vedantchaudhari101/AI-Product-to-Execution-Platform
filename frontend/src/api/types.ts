@@ -114,7 +114,17 @@ export interface Goal extends Sourced { id: string; goal: string; successMetric:
 export interface Persona extends Sourced { id: string; name: string; role: string; description: string; goals: string[]; painPoints: string[] }
 export interface ScopeItem extends Sourced { id: string; feature: string; description: string; priority: Priority }
 export interface OutOfScopeItem extends Sourced { feature: string; reason: string }
-export interface UserJourney { id: string; title: string; personaId: string; steps: string[]; outcome: string }
+export interface JourneyStep { action: string; systemResponse: string; decision: string }
+export interface JourneyScenario { type: 'alternative' | 'failure'; atStep: number; trigger: string; handling: string }
+export interface UserJourney extends Sourced {
+  id: string; title: string; personaId: string; goal: string; trigger: string; steps: JourneyStep[]; outcome: string;
+  scenarios: JourneyScenario[]; relatedRequirementIds: string[];
+}
+export type WorkflowStepType = 'start' | 'action' | 'decision' | 'end';
+export interface WorkflowStep { id: string; type: WorkflowStepType; label: string; actor: string; next: { to: string; condition: string }[] }
+export interface Workflow extends Sourced {
+  id: string; name: string; description: string; trigger: string; actors: string[]; steps: WorkflowStep[]; relatedJourneyIds: string[];
+}
 export interface FunctionalRequirement extends Sourced {
   id: string; title: string; description: string; priority: Priority; module: string; acceptanceCriteria: string[]; relatedStoryIds: string[];
 }
@@ -143,6 +153,7 @@ export interface PrdContent {
   personas: Persona[];
   scope: { summary: string; inScope: ScopeItem[]; outOfScope: OutOfScopeItem[] };
   userJourneys: UserJourney[];
+  workflows: Workflow[];
   functionalRequirements: FunctionalRequirement[];
   nonFunctionalRequirements: NonFunctionalRequirement[];
   epics: Epic[];
@@ -199,6 +210,8 @@ export interface RefinementDetail extends Refinement { proposedContent: PrdConte
 
 export interface PrdSourceRef { documentId: string; name: string; format: string; charsUsed: number; truncated: boolean }
 
+export type GenerationStage = 'preparing' | 'drafting' | 'validating' | 'saving';
+
 export interface Prd {
   id: string | null;
   projectId: string;
@@ -206,6 +219,9 @@ export interface Prd {
   currentVersion: number;
   generationStatus: GenerationStatus;
   generationError: string | null;
+  /** Real checkpoint of a running generation; null when not generating. */
+  generationStage: GenerationStage | null;
+  generationStartedAt: string | null;
   approvalStatus: ApprovalStatus;
   approvedAt: string | null;
   approvedBy: string | null;

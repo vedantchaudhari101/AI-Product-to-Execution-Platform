@@ -1,6 +1,6 @@
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Rocket } from 'lucide-react';
 import { useCreateProject } from '@/api/hooks';
 import { errorMessage } from '@/lib/api';
 import { PageHeader } from '@/components/PageHeader';
@@ -16,7 +16,8 @@ export function CreateProjectPage() {
   return (
     <div className="mx-auto max-w-2xl animate-fade-in">
       <PageHeader
-        eyebrow={<Link to="/" className="inline-flex items-center gap-1 hover:text-foreground"><ArrowLeft className="size-3.5" /> Dashboard</Link>}
+        eyebrow={<Link to="/" className="inline-flex items-center gap-1 hover:text-primary-strong"><ArrowLeft className="size-3.5" /> Dashboard</Link>}
+        icon={Rocket}
         title="New project"
         description="Start with the basics. Next you'll describe the product in a brief, and AI drafts the PRD from it."
       />
@@ -36,7 +37,7 @@ export function CreateProjectPage() {
           <CardContent className="pt-6">
             <ProjectFields form={form} />
           </CardContent>
-          <CardFooter className="justify-end gap-2 bg-muted/30">
+          <CardFooter className="justify-end gap-2.5 rounded-b-2xl bg-canvas py-4">
             <Button type="button" variant="outline" onClick={() => navigate(-1)}>Cancel</Button>
             <Button type="submit" loading={create.isPending}>Create and write brief</Button>
           </CardFooter>

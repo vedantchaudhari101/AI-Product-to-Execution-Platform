@@ -14,7 +14,7 @@ import { loadDocumentsForGeneration } from '../documents/document.service';
 import { ProjectModel } from '../projects/project.model';
 import { assertProjectInOrg } from '../projects/project.service';
 import { ProductBriefModel } from './productBrief.model';
-import { PrdModel, PrdRefinementModel, PrdVersionModel } from './prd.model';
+import { PrdModel, PrdRefinementModel, PrdVersionModel, type GenerationStage } from './prd.model';
 import { assertEditable, commitVersion, contentIndex, currentContent, reviewSummary, toBriefInput, type PrdDoc } from './prd.shared';
 import { toRefinementSummary } from './refinement.service';
 
@@ -27,6 +27,8 @@ export async function toPrdDto(prd: PrdDoc | null, projectId: string) {
       currentVersion: 0,
       generationStatus: 'not_started',
       generationError: null,
+      generationStage: null,
+      generationStartedAt: null,
       approvalStatus: 'draft',
       approvedAt: null,
       approvedBy: null,
@@ -53,6 +55,8 @@ export async function toPrdDto(prd: PrdDoc | null, projectId: string) {
     currentVersion: prd.currentVersion,
     generationStatus: prd.generationStatus,
     generationError: prd.generationError,
+    generationStage: prd.generationStatus === 'generating' ? (prd.generationStage ?? 'preparing') : null,
+    generationStartedAt: prd.generationStatus === 'generating' ? prd.generationStartedAt : null,
     approvalStatus: prd.approvalStatus,
     approvedAt: prd.approvedAt,
     approvedBy: prd.approvedBy ? String(prd.approvedBy) : null,
@@ -126,7 +130,7 @@ export async function startGeneration(orgId: Types.ObjectId, projectId: string, 
     throw AppError.conflict('An AI refinement is in progress. Wait for it to finish before regenerating.');
   }
 
-  const generatingFields = { generationStatus: 'generating' as const, generationError: null, generationStartedAt: now };
+  const generatingFields = { generationStatus: 'generating' as const, generationError: null, generationStartedAt: now, generationStage: 'preparing' as const };
   let prd: PrdDoc | null;
   if (existing) {
     // Conditional update guards against two concurrent requests both starting a generation.
@@ -166,13 +170,18 @@ export async function runGeneration(
   // the result is committed once with a filter on this run's id. A run that was declared stale and
   // replaced by a newer one therefore cannot add a duplicate version or overwrite the newer status.
   const thisRun = { generationStatus: 'generating' as const, ...(runId ? { generationStartedAt: runId } : {}) };
+  // Stage updates don't touch updatedAt: it guards concurrent starts and edits.
+  const setStage = async (stage: GenerationStage) => {
+    await PrdModel.updateOne({ _id: prdId, ...thisRun }, { $set: { generationStage: stage } }, { timestamps: false });
+  };
   try {
-    const { content, provider, model } = await generatePrdContent(input, { documents, instructions });
+    const { content, provider, model } = await generatePrdContent(input, { documents, instructions, onStage: setStage });
     const prd = await PrdModel.findOne({ _id: prdId, ...thisRun });
     if (!prd) {
       logger.warn({ prdId: String(prdId) }, 'PRD generation finished after it was superseded; result discarded');
       return;
     }
+    await setStage('saving');
     const used = budgetDocuments(documents);
     const sources = used.map((d) => ({ documentId: new Types.ObjectId(d.id), name: d.name, format: d.format, charsUsed: d.charsUsed, truncated: d.truncated }));
     await commitVersion(prd, {
@@ -185,6 +194,7 @@ export async function runGeneration(
       set: {
         generationStatus: 'completed',
         generationError: null,
+        generationStage: null,
         lastGeneratedAt: new Date(),
         approvalStatus: 'draft',
         aiProvider: provider,
@@ -202,7 +212,7 @@ export async function runGeneration(
     if (!(err instanceof LLMError) && !(err instanceof AppError)) logger.error({ err, prdId: String(prdId) }, 'PRD generation crashed');
     else logger.warn({ prdId: String(prdId), code: (err as LLMError).code, attempts: (err as LLMError).attempts }, message);
     // Previous content (if any) is kept so a failed regeneration never loses work.
-    await PrdModel.updateOne({ _id: prdId, ...thisRun }, { $set: { generationStatus: 'failed', generationError: message } });
+    await PrdModel.updateOne({ _id: prdId, ...thisRun }, { $set: { generationStatus: 'failed', generationError: message, generationStage: null } });
   }
 }
 
@@ -351,7 +361,7 @@ export async function recoverStaleGenerations() {
   const cutoff = new Date(Date.now() - staleAfterMs());
   const res = await PrdModel.updateMany(
     { generationStatus: 'generating', generationStartedAt: { $lt: cutoff } },
-    { $set: { generationStatus: 'failed', generationError: 'Generation was interrupted. Please try again.' } },
+    { $set: { generationStatus: 'failed', generationError: 'Generation was interrupted. Please try again.', generationStage: null } },
   );
   if (res.modifiedCount) logger.warn({ count: res.modifiedCount }, 'Marked interrupted PRD generations as failed');
   const refs = await PrdRefinementModel.updateMany(

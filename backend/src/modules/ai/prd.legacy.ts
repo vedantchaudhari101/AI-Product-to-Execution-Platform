@@ -1,4 +1,4 @@
-import type { PrdContent, Source } from './prd.schema';
+import { normalizeJourney, type PrdContent, type Source } from './prd.schema';
 
 /**
  * PRD v1 (the original Phase 1 shape: `overview` + `constraintsAndAssumptions`). Older PRDs and
@@ -66,6 +66,7 @@ export function upgradeV1(v1: PrdContentV1): PrdContent {
       outOfScope: c.limitations.map((l) => ({ feature: l, reason: 'Listed as a limitation in the earlier PRD', source: 'user_brief', sourceRef: UPGRADED })),
     },
     userJourneys: [],
+    workflows: [],
     functionalRequirements: v1.functionalRequirements.map((r) => ({
       ...r,
       acceptanceCriteria: ['To be defined. This requirement predates per-requirement acceptance criteria; ask the AI assistant to add them.'],
@@ -106,8 +107,21 @@ export function upgradeV1(v1: PrdContentV1): PrdContent {
   };
 }
 
-/** Returns v2 content for anything stored in the database (v1 is upgraded, v2 passes through). */
+/**
+ * Early v2 PRDs had journeys with plain-string steps and no workflows section. They are filled in on
+ * read (empty, never invented) so every reader sees the current shape.
+ */
+export function upgradeV2(content: Record<string, unknown>): PrdContent {
+  const journeys = Array.isArray(content.userJourneys) ? content.userJourneys : [];
+  return {
+    ...content,
+    userJourneys: journeys.map(normalizeJourney),
+    workflows: Array.isArray(content.workflows) ? content.workflows : [],
+  } as PrdContent;
+}
+
+/** Returns current-shape content for anything stored in the database (v1 and early v2 are upgraded). */
 export function upgradePrdContent(content: unknown): PrdContent | null {
   if (!content) return null;
-  return isV1(content) ? upgradeV1(content) : (content as PrdContent);
+  return isV1(content) ? upgradeV1(content) : upgradeV2(content as Record<string, unknown>);
 }

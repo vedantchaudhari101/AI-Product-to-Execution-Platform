@@ -1,6 +1,6 @@
 import {
   AlertTriangle, BookOpen, Boxes, CheckSquare, Compass, Flag, HelpCircle, Layers, Lightbulb, ListChecks, Map, Plug, Rocket, Route,
-  Scale, ScrollText, ShieldCheck, Target, Users, Wrench, type LucideIcon,
+  Scale, ScrollText, ShieldCheck, Target, Users, Workflow, Wrench, type LucideIcon,
 } from 'lucide-react';
 import type { PrdContent } from '@/api/types';
 
@@ -13,7 +13,8 @@ export const DOC_SECTIONS = [
   { id: 'personas', title: 'Target audience and personas', icon: Users },
   { id: 'scope', title: 'Product scope', icon: Map },
   { id: 'scopeItems', title: 'In-scope and out-of-scope', icon: Boxes },
-  { id: 'userJourneys', title: 'User journeys and workflows', icon: Route },
+  { id: 'userJourneys', title: 'User journeys', icon: Route },
+  { id: 'workflows', title: 'Workflows and decision points', icon: Workflow },
   { id: 'functionalRequirements', title: 'Functional requirements', icon: ListChecks },
   { id: 'nonFunctionalRequirements', title: 'Non-functional requirements', icon: ShieldCheck },
   { id: 'epics', title: 'Epics', icon: Layers },
@@ -37,6 +38,7 @@ export function sectionCount(c: PrdContent, id: DocSectionId): number | null {
     case 'personas': return c.personas.length;
     case 'scopeItems': return c.scope.inScope.length + c.scope.outOfScope.length;
     case 'userJourneys': return c.userJourneys.length;
+    case 'workflows': return c.workflows.length;
     case 'functionalRequirements': return c.functionalRequirements.length;
     case 'nonFunctionalRequirements': return c.nonFunctionalRequirements.length;
     case 'epics': return c.epics.length;
@@ -69,6 +71,7 @@ export const SECTION_LABELS: Record<string, string> = {
   personas: 'User personas',
   scope: 'Product scope',
   userJourneys: 'User journeys',
+  workflows: 'Workflows',
   functionalRequirements: 'Functional requirements',
   nonFunctionalRequirements: 'Non-functional requirements',
   epics: 'Epics',

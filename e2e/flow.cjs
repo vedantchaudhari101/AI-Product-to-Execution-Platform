@@ -69,9 +69,11 @@ const shot = (page, name, full = false) => page.screenshot({ path: `${SHOTS}/${n
     await step('submit -> generating -> workspace', async () => {
       await page.getByRole('button', { name: /Submit and generate PRD/ }).click();
       await page.waitForURL('**/prd');
-      await page.getByText('Drafting your PRD').waitFor();
+      await page.getByText('The AI is writing your PRD').waitFor();
+      await page.getByRole('progressbar', { name: 'PRD generation progress' }).waitFor();
+      await page.waitForTimeout(1500);
       await shot(page, '02-generating');
-      await page.getByRole('heading', { name: /Product Requirements/ }).first().waitFor({ timeout: 30000 });
+      await page.getByRole('heading', { name: /Product Requirements/ }).first().waitFor({ timeout: 90000 });
       await page.locator('text=FR-001 >> visible=true').first().waitFor();
       await page.waitForTimeout(600);
       await shot(page, '03-workspace');
@@ -81,6 +83,22 @@ const shot = (page, name, full = false) => page.screenshot({ path: `${SHOTS}/${n
       await page.getByRole('navigation', { name: /Contents|Sections|PRD sections/i }).getByText(/User stories/).first().click();
       await page.waitForTimeout(700);
       await shot(page, '04-toc-user-stories');
+    });
+
+    await step('user journeys and workflows', async () => {
+      const toc = page.getByRole('navigation', { name: /PRD sections/i });
+      await toc.getByText('User journeys', { exact: true }).click();
+      await page.waitForTimeout(800);
+      await shot(page, '04b-journeys');
+      await page.getByRole('tab', { name: /UJ-02/ }).click();
+      await page.getByText('The kitchen is too busy').waitFor();
+      await toc.getByText(/Workflows and decision points/).click();
+      await page.waitForTimeout(800);
+      await page.getByText('Is the order still valid?', { exact: true }).waitFor();
+      await shot(page, '04c-workflows');
+      await page.getByText('Payment result', { exact: true }).hover();
+      await page.waitForTimeout(400);
+      await shot(page, '04d-workflow-hover');
     });
 
     await step('assumptions: confirm, reject with note', async () => {

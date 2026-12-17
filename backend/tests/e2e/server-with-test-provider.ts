@@ -48,7 +48,7 @@ async function main() {
   await connectDatabase();
   setLLMProviderOverride(
     new ScriptedProvider(async (req) => {
-      await sleep(req.schemaName === 'PrdRefinement' ? 1500 : 3000);
+      await sleep(req.schemaName === 'PrdRefinement' ? 1500 : Number(process.env.E2E_GENERATION_DELAY_MS ?? 3000));
       return req.schemaName === 'PrdRefinement' ? refine(req.prompt) : structuredClone(demoPrd);
     }),
   );

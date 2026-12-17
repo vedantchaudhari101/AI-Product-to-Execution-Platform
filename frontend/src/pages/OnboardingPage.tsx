@@ -49,10 +49,10 @@ export function OnboardingPage() {
   ];
 
   return (
-    <div className="flex min-h-screen flex-col items-center bg-[radial-gradient(ellipse_at_top,oklch(0.95_0.03_277),transparent_60%)] px-4 py-12">
+    <div className="flex min-h-screen flex-col items-center hero-wash px-4 py-12">
       <Logo />
       <div className="mt-10 w-full max-w-lg animate-fade-in">
-        <h1 className="text-center text-2xl font-semibold tracking-tight">{hasOrgs && params.get('mode') ? 'Add an organization' : `Welcome${user ? `, ${user.name.split(' ')[0]}` : ''}`}</h1>
+        <h1 className="text-center text-3xl font-extrabold tracking-tight text-ink">{hasOrgs && params.get('mode') ? 'Add an organization' : `Welcome${user ? `, ${user.name.split(' ')[0]}` : ''}`}</h1>
         <p className="mt-1.5 text-center text-sm text-muted-foreground">Projects live inside an organization. Set one up to get started.</p>
         <div className="mt-8 grid grid-cols-2 gap-3">
           {options.map((o) => (
@@ -61,12 +61,12 @@ export function OnboardingPage() {
               type="button"
               onClick={() => (setMode(o.key), setError(undefined))}
               className={cn(
-                'cursor-pointer rounded-xl border bg-card p-4 text-left transition-all hover:border-primary/40',
-                mode === o.key && 'border-primary ring-3 ring-primary/15',
+                'group cursor-pointer rounded-2xl border-2 bg-card p-4 text-left shadow-[0_3px_0_0_var(--border)] transition-all hover:-translate-y-0.5 hover:border-primary/40 active:translate-y-0.5 active:shadow-none',
+                mode === o.key && 'border-primary bg-primary-soft/40 shadow-[0_3px_0_0_var(--primary)]',
               )}
             >
-              <o.icon className={cn('size-5', mode === o.key ? 'text-primary' : 'text-muted-foreground')} />
-              <div className="mt-3 text-sm font-medium">{o.title}</div>
+              <span className={cn('flex size-10 items-center justify-center rounded-xl transition-transform group-hover:-rotate-6', mode === o.key ? 'bg-primary text-white' : 'bg-pink text-primary')}><o.icon className="size-5" /></span>
+              <div className="mt-3 font-display text-[15px] font-extrabold">{o.title}</div>
               <div className="mt-0.5 text-xs text-muted-foreground">{o.text}</div>
             </button>
           ))}
@@ -88,7 +88,7 @@ export function OnboardingPage() {
                   <Input id="join-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. 8fK2xQ9sLm1a" autoFocus />
                 </Field>
               )}
-              {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+              {error && <p className="rounded-xl border-2 border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
               <Button type="submit" loading={create.isPending || join.isPending}>
                 {mode === 'create' ? 'Create organization' : 'Join organization'}
               </Button>

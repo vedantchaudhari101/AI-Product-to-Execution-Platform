@@ -103,6 +103,8 @@ describe('PRD generation', () => {
     const submit = await client.post(`/api/projects/${projectId}/brief/submit`);
     expect(submit.status).toBe(202);
     expect(submit.body.data.prd.generationStatus).toBe('generating');
+    expect(submit.body.data.prd.generationStage).toBe('preparing');
+    expect(submit.body.data.prd.generationStartedAt).toBeTruthy();
     await drainJobs();
 
     expect(provider.calls).toHaveLength(1);
@@ -123,6 +125,35 @@ describe('PRD generation', () => {
     const project = await client.get(`/api/projects/${projectId}`);
     expect(project.body.data.status).toBe('planning');
     expect(project.body.data.prd.generationStatus).toBe('completed');
+  });
+
+  it('exposes the real generation stage while the AI is drafting, and clears it afterwards', async () => {
+    let seenDuringCall: string | null | undefined;
+    const { client, projectId } = await setupProject();
+    setLLMProviderOverride(
+      new ScriptedProvider(async () => {
+        seenDuringCall = (await client.get(`/api/projects/${projectId}/prd`)).body.data.generationStage;
+        return structuredClone(validPrd);
+      }),
+    );
+    await client.put(`/api/projects/${projectId}/brief`).send(brief);
+    await client.post(`/api/projects/${projectId}/brief/submit`);
+    await drainJobs();
+    expect(seenDuringCall).toBe('drafting');
+    const prd = await client.get(`/api/projects/${projectId}/prd`);
+    expect(prd.body.data).toMatchObject({ generationStatus: 'completed', generationStage: null });
+    expect(prd.body.data.content.workflows[0].steps.length).toBeGreaterThan(1);
+  });
+
+  it('fails a generation that comes back without journeys or workflows', async () => {
+    setLLMProviderOverride(new ScriptedProvider(() => ({ ...structuredClone(validPrd), workflows: [] })));
+    const { client, projectId } = await setupProject();
+    await client.put(`/api/projects/${projectId}/brief`).send(brief);
+    await client.post(`/api/projects/${projectId}/brief/submit`);
+    await drainJobs();
+    const prd = await client.get(`/api/projects/${projectId}/prd`);
+    expect(prd.body.data).toMatchObject({ generationStatus: 'failed', content: null, generationStage: null });
+    expect(prd.body.data.generationError).toMatch(/incomplete.*workflows/);
   });
 
   it('stores a failure and saves nothing when the model output fails validation', async () => {

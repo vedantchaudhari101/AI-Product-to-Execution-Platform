@@ -21,7 +21,35 @@ const content: PrdContent = {
   targetAudience: ['Urban customers'],
   personas: [{ id: 'PER-01', name: 'Priya', role: 'Customer', description: 'Orders dinner on weekdays.', goals: [], painPoints: [], source: 'ai_assumption', sourceRef: '' }],
   scope: { summary: 'One city.', inScope: [{ id: 'SC-01', feature: 'Ordering', description: 'Cart and checkout', priority: 'must', ...src }], outOfScope: [{ feature: 'Native apps', reason: 'Web first', ...src }] },
-  userJourneys: [{ id: 'UJ-01', title: 'Place an order', personaId: 'PER-01', steps: ['Browse', 'Pay'], outcome: 'Order placed' }],
+  userJourneys: [
+    {
+      id: 'UJ-01', title: 'Place an order', personaId: 'PER-01', goal: 'Eat without cooking', trigger: 'Gets home late',
+      steps: [
+        { action: 'Browse restaurants', systemResponse: 'Shows nearby restaurants', decision: '' },
+        { action: 'Pay at checkout', systemResponse: 'Confirms the order', decision: 'Card or UPI' },
+      ],
+      outcome: 'Order placed',
+      scenarios: [
+        { type: 'failure', atStep: 2, trigger: 'Payment declined', handling: 'Cart is kept and the reason is shown' },
+        { type: 'alternative', atStep: 0, trigger: 'Uses a saved address', handling: 'Skips address entry' },
+      ],
+      relatedRequirementIds: ['FR-001'],
+      ...src,
+    },
+  ],
+  workflows: [
+    {
+      id: 'WF-01', name: 'Order acceptance', description: 'Restaurant handles a paid order.', trigger: 'Order paid', actors: ['Restaurant', 'System'],
+      steps: [
+        { id: 'S1', type: 'start', label: 'Order paid', actor: 'System', next: [{ to: 'S2', condition: '' }] },
+        { id: 'S2', type: 'decision', label: 'Restaurant accepts?', actor: 'Restaurant', next: [{ to: 'S3', condition: 'Accepted' }, { to: 'S4', condition: 'Declined' }] },
+        { id: 'S3', type: 'end', label: 'Preparation starts', actor: 'Restaurant', next: [] },
+        { id: 'S4', type: 'end', label: 'Customer refunded', actor: 'System', next: [] },
+      ],
+      relatedJourneyIds: ['UJ-01'],
+      ...src,
+    },
+  ],
   functionalRequirements: [
     { id: 'FR-001', title: 'Register', description: 'Users register', priority: 'must', module: 'Accounts', acceptanceCriteria: ['Account is created'], relatedStoryIds: ['US-001'], source: 'uploaded_document', sourceRef: 'spec.pdf' },
   ],
@@ -41,10 +69,10 @@ const content: PrdContent = {
 };
 
 describe('PRD document view', () => {
-  it('renders all 20 sections with anchors in order', () => {
+  it('renders all 21 sections with anchors in order', () => {
     const { container } = wrap(<PrdDocumentView content={content} />);
     const sections = container.querySelectorAll('section[data-prd-section]');
-    expect(sections).toHaveLength(20);
+    expect(sections).toHaveLength(21);
     expect(Array.from(sections, (s) => s.id)).toEqual(DOC_SECTIONS.map((s) => s.id));
     expect(screen.getByText('Food delivery MVP for local restaurants.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /Clarification questions/ })).toBeInTheDocument();
@@ -77,6 +105,29 @@ describe('PRD document view', () => {
     expect(screen.queryByText('Self-serve form')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Risks and challenges/ }));
     expect(onToggle).toHaveBeenCalledWith('risks');
+  });
+});
+
+describe('user journeys and workflows', () => {
+  it('shows journey steps, decision points, failure and alternative branches, and the outcome', () => {
+    wrap(<PrdDocumentView content={content} />);
+    const section = within(document.getElementById('userJourneys')!);
+    expect(section.getByText('Browse restaurants')).toBeInTheDocument();
+    expect(section.getByText('Shows nearby restaurants')).toBeInTheDocument();
+    expect(section.getByText('Decision: Card or UPI')).toBeInTheDocument();
+    expect(section.getByText('Payment declined')).toBeInTheDocument();
+    expect(section.getByText('Failure')).toBeInTheDocument();
+    expect(section.getByText('Uses a saved address')).toBeInTheDocument();
+    expect(section.getByText('Order placed')).toBeInTheDocument();
+    expect(section.getByText('Priya')).toBeInTheDocument();
+  });
+
+  it('draws each workflow step with its type and describes branches for screen readers', () => {
+    wrap(<PrdDocumentView content={content} />);
+    const section = within(document.getElementById('workflows')!);
+    expect(section.getByText('Restaurant accepts?')).toBeInTheDocument();
+    expect(section.getByText(/Decision · S2/)).toBeInTheDocument();
+    expect(section.getByText(/Next: Accepted: S3 Preparation starts; Declined: S4 Customer refunded/)).toBeInTheDocument();
   });
 });
 
