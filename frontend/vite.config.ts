@@ -12,6 +12,8 @@ export default defineConfig({
   server: {
     host: true,
     port: 5173,
+    // Docker Desktop bind mounts often don't deliver file events; polling keeps the dev server current.
+    watch: process.env.VITE_USE_POLLING === 'true' ? { usePolling: true, interval: 500 } : undefined,
     proxy: { '/api': { target: apiTarget, changeOrigin: true } },
   },
   preview: { port: 4173, proxy: { '/api': { target: apiTarget, changeOrigin: true } } },
