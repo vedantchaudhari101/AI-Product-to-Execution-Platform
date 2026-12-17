@@ -16,12 +16,19 @@ const EnvSchema = z.object({
 
   GOOGLE_CLIENT_ID: z.string().optional().default(''),
 
-  LLM_PROVIDER: z.enum(['anthropic', 'openai', 'none']).default('none'),
+  // Optional: when unset, Gemini is used if GEMINI_API_KEY is set, otherwise AI is off ("none").
+  LLM_PROVIDER: z.enum(['gemini', 'anthropic', 'openai', 'none']).optional(),
   LLM_API_KEY: z.string().optional().default(''),
   LLM_MODEL: z.string().optional().default(''),
   LLM_BASE_URL: z.string().optional().default(''),
   LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(120000),
   LLM_MAX_TOKENS: z.coerce.number().int().positive().default(16000),
+
+  // Gemini (@google/genai). The key is read only here, on the server.
+  GEMINI_API_KEY: z.string().optional().default(''),
+  GEMINI_MODEL: z.string().optional().default(''),
+  // Gemini thinking tokens count toward this limit, so it is higher than LLM_MAX_TOKENS.
+  GEMINI_MAX_OUTPUT_TOKENS: z.coerce.number().int().positive().default(32768),
 
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 });
@@ -33,7 +40,13 @@ if (!parsed.success) {
   throw new Error(`Invalid environment configuration:\n${issues}`);
 }
 
-export const env = parsed.data;
+// The .env.example placeholder counts as "no key", so copying the example unchanged keeps AI off.
+const GEMINI_KEY_PLACEHOLDER = 'your-gemini-api-key-here';
+const data = { ...parsed.data, GEMINI_API_KEY: parsed.data.GEMINI_API_KEY === GEMINI_KEY_PLACEHOLDER ? '' : parsed.data.GEMINI_API_KEY };
+export const env = {
+  ...data,
+  LLM_PROVIDER: data.LLM_PROVIDER ?? (data.GEMINI_API_KEY ? 'gemini' : 'none'),
+};
 export const isProd = env.NODE_ENV === 'production';
 export const isTest = env.NODE_ENV === 'test';
 export const corsOrigins = (env.CORS_ORIGINS ?? env.FRONTEND_URL)

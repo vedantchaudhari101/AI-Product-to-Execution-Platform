@@ -10,7 +10,7 @@ async function main() {
   await connectDatabase();
   await recoverStaleGenerations();
   const ai = getAIStatus();
-  if (!ai.configured) logger.warn('LLM provider not configured: PRD generation will return 503 until LLM_PROVIDER/LLM_API_KEY are set');
+  if (!ai.configured) logger.warn('LLM provider not configured: PRD generation will return 503 until GEMINI_API_KEY (or LLM_PROVIDER/LLM_API_KEY) is set');
   else logger.info({ provider: ai.provider, model: ai.model }, 'LLM provider configured');
 
   const server = createApp().listen(env.PORT, () => logger.info(`API listening on :${env.PORT}`));
