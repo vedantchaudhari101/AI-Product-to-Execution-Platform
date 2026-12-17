@@ -5,13 +5,13 @@ import { cn } from '@/lib/utils';
 export const Tabs = TabsPrimitive.Root;
 
 export function TabsList({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.List>) {
-  return <TabsPrimitive.List className={cn('flex items-center gap-1 overflow-x-auto border-b', className)} {...props} />;
+  return <TabsPrimitive.List className={cn('flex w-fit max-w-full items-center gap-1 overflow-x-auto rounded-2xl bg-muted p-1', className)} {...props} />;
 }
 export function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Trigger>) {
   return (
     <TabsPrimitive.Trigger
       className={cn(
-        '-mb-px inline-flex cursor-pointer items-center gap-1.5 border-b-2 border-transparent px-3 py-2.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground data-[state=active]:border-primary data-[state=active]:text-foreground',
+        'inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 font-display text-sm font-bold whitespace-nowrap text-muted-foreground transition-all hover:text-foreground data-[state=active]:bg-card data-[state=active]:text-primary data-[state=active]:shadow-[0_2px_0_0_var(--border-strong)]',
         className,
       )}
       {...props}

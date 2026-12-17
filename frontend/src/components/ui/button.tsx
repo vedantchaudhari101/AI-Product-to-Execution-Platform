@@ -4,26 +4,46 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
+/**
+ * Chunky, tactile buttons: solid variants sit on a darker "ledge" (bottom shadow) that they press
+ * into on click, lift slightly on hover, and use the rounded display face.
+ */
 export const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*="size-"])]:size-4 shrink-0 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 cursor-pointer',
+  [
+    'relative inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl font-display text-sm font-bold tracking-[0.01em] select-none shrink-0 cursor-pointer outline-none',
+    'transition-[transform,box-shadow,background-color,border-color,color] duration-150 ease-out',
+    'disabled:pointer-events-none disabled:opacity-50 disabled:shadow-none',
+    'focus-visible:ring-[3px] focus-visible:ring-ring/35 focus-visible:ring-offset-1',
+    '[&_svg]:pointer-events-none [&_svg:not([class*="size-"])]:size-4 [&_svg]:transition-transform',
+  ].join(' '),
   {
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 active:scale-[0.98]',
-        destructive: 'bg-destructive text-white shadow-sm hover:bg-destructive/90',
-        outline: 'border bg-card shadow-xs hover:bg-muted',
-        secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
-        ghost: 'hover:bg-muted hover:text-foreground',
-        link: 'text-primary underline-offset-4 hover:underline',
+        default:
+          'bg-primary text-primary-foreground shadow-[0_4px_0_0_var(--primary-strong)] hover:-translate-y-px hover:bg-[#6c34d6] hover:shadow-[0_5px_0_0_var(--primary-strong)] active:translate-y-[3px] active:shadow-[0_1px_0_0_var(--primary-strong)] hover:[&_svg]:scale-110',
+        destructive:
+          'bg-destructive text-white shadow-[0_4px_0_0_var(--destructive-strong)] hover:-translate-y-px hover:bg-[#ec5a5f] active:translate-y-[3px] active:shadow-[0_1px_0_0_var(--destructive-strong)]',
+        success:
+          'bg-success text-white shadow-[0_4px_0_0_var(--success-strong)] hover:-translate-y-px hover:bg-[#1cb479] active:translate-y-[3px] active:shadow-[0_1px_0_0_var(--success-strong)]',
+        outline:
+          'border-2 border-border-strong bg-card text-foreground shadow-[0_3px_0_0_var(--border-strong)] hover:-translate-y-px hover:border-primary/35 hover:bg-primary-soft/40 hover:text-primary-strong hover:shadow-[0_4px_0_0_rgb(96_42_197/0.25)] active:translate-y-[2px] active:shadow-[0_1px_0_0_var(--border-strong)]',
+        secondary:
+          'bg-pink text-secondary-foreground shadow-[0_3px_0_0_var(--pink-strong)] hover:-translate-y-px hover:bg-[#f9dcff] active:translate-y-[2px] active:shadow-[0_1px_0_0_var(--pink-strong)]',
+        ghost: 'text-foreground/80 hover:bg-primary-soft/70 hover:text-primary-strong active:scale-[0.97]',
+        link: 'h-auto px-0 text-primary underline-offset-4 hover:underline',
       },
       size: {
-        default: 'h-9 px-4 py-2',
-        sm: 'h-8 rounded-md gap-1.5 px-3 text-[13px]',
-        lg: 'h-10 rounded-md px-6',
-        icon: 'size-9',
-        'icon-sm': 'size-8',
+        default: 'h-10 px-5',
+        sm: 'h-8 gap-1.5 rounded-lg px-3.5 text-[13px]',
+        lg: 'h-12 rounded-2xl px-7 text-[15px]',
+        icon: 'size-10',
+        'icon-sm': 'size-8 rounded-lg',
       },
     },
+    compoundVariants: [
+      // Ghost and link buttons have no ledge, so they don't need the extra bottom room.
+      { variant: 'ghost', size: 'icon-sm', className: 'text-muted-foreground' },
+    ],
     defaultVariants: { variant: 'default', size: 'default' },
   },
 );

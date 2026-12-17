@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import {
-  ArrowLeft, ArrowRight, CalendarDays, CheckCircle2, FileText, Layers, ListChecks, MoreHorizontal, Pencil, Sparkles, Trash2, UserRound, Users, Archive, XCircle,
+  ArrowLeft, ArrowRight, CalendarDays, FolderKanban, CheckCircle2, FileText, Layers, ListChecks, MoreHorizontal, Pencil, Sparkles, Trash2, UserRound, Users, Archive, XCircle,
 } from 'lucide-react';
 import { useBrief, useCan, useDeleteProject, usePrd, useProject, useUpdateProject } from '@/api/hooks';
 import { ApiError, errorMessage } from '@/lib/api';
@@ -11,7 +11,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { EmptyState } from '@/components/EmptyState';
 import { EditProjectDialog } from '@/components/EditProjectDialog';
 import { PrdStatusBadge, ProjectStatusBadge } from '@/components/StatusBadge';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -19,21 +19,23 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 
-function Step({ done, active, title, text, action }: { done: boolean; active: boolean; title: string; text: string; action?: React.ReactNode }) {
+function Step({ step, done, active, title, text, action }: { step: number; done: boolean; active: boolean; title: string; text: string; action?: React.ReactNode }) {
   return (
-    <li className="relative flex gap-4 pb-6 last:pb-0">
-      <span className="absolute top-7 bottom-0 left-[13px] w-px bg-border group-last:hidden" />
+    <li className="relative flex gap-4 pb-7 last:pb-0">
+      <span className={cn('absolute top-11 bottom-1 left-[19px] w-1 rounded-full', done ? 'bg-success/40' : 'bg-border')} aria-hidden />
       <span
         className={cn(
-          'relative z-10 flex size-7 shrink-0 items-center justify-center rounded-full border-2 bg-card text-xs font-semibold',
-          done ? 'border-emerald-500 bg-emerald-500 text-white' : active ? 'border-primary text-primary' : 'text-muted-foreground',
+          'relative z-10 flex size-10 shrink-0 items-center justify-center rounded-full font-display text-sm font-extrabold transition-all',
+          done ? 'bg-success text-white shadow-[0_3px_0_0_var(--success-strong)]'
+            : active ? 'bg-primary text-white shadow-[0_3px_0_0_var(--primary-strong)] animate-pulse-ring'
+            : 'border-2 border-border-strong bg-card text-muted-foreground',
         )}
       >
-        {done ? <CheckCircle2 className="size-4" /> : null}
+        {done ? <CheckCircle2 className="size-5" strokeWidth={2.4} /> : step}
       </span>
-      <div className="flex flex-1 flex-col gap-2 pt-0.5 sm:flex-row sm:items-start sm:justify-between">
+      <div className="flex flex-1 flex-col gap-2 pt-1.5 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <div className={cn('text-sm font-medium', !done && !active && 'text-muted-foreground')}>{title}</div>
+          <div className={cn('font-display text-[15px] font-extrabold', !done && !active && 'text-muted-foreground')}>{title}</div>
           <div className="text-[13px] text-muted-foreground">{text}</div>
         </div>
         {action}
@@ -90,7 +92,8 @@ export function ProjectOverviewPage() {
   return (
     <div className="animate-fade-in">
       <PageHeader
-        eyebrow={<Link to="/projects" className="inline-flex items-center gap-1 hover:text-foreground"><ArrowLeft className="size-3.5" /> Projects</Link>}
+        eyebrow={<Link to="/projects" className="inline-flex items-center gap-1 hover:text-primary-strong"><ArrowLeft className="size-3.5" /> Projects</Link>}
+        icon={FolderKanban}
         title={p.name}
         description={p.description || undefined}
         actions={
@@ -136,6 +139,7 @@ export function ProjectOverviewPage() {
             <CardContent>
               <ol className="group">
                 <Step
+                  step={1}
                   done={briefSubmitted}
                   active={!briefSubmitted}
                   title="Write the product brief"
@@ -143,11 +147,12 @@ export function ProjectOverviewPage() {
                   action={!briefSubmitted && can('brief:write') && <Button size="sm" asChild><Link to={`/projects/${id}/brief`}>Continue <ArrowRight /></Link></Button>}
                 />
                 <Step
+                  step={2}
                   done={hasPrd}
                   active={briefSubmitted && !hasPrd}
                   title="Generate the PRD with AI"
                   text={
-                    p.prd.generationStatus === 'generating' ? 'Generating now. This usually takes under a minute.'
+                    p.prd.generationStatus === 'generating' ? 'Generating now. This usually takes a few minutes.'
                     : p.prd.generationStatus === 'failed' ? `Last attempt failed: ${p.prd.generationError ?? 'unknown error'}`
                     : hasPrd ? `Version ${prd.data?.currentVersion} · generated ${timeAgo(prd.data?.lastGeneratedAt)}`
                     : 'Requirements, epics, user stories and acceptance criteria.'
@@ -155,6 +160,7 @@ export function ProjectOverviewPage() {
                   action={briefSubmitted && (p.prd.generationStatus === 'failed' || hasPrd) && <Button size="sm" variant="outline" asChild><Link to={`/projects/${id}/prd`}>View <ArrowRight /></Link></Button>}
                 />
                 <Step
+                  step={3}
                   done={approved}
                   active={hasPrd && !approved}
                   title="Review and approve"
@@ -172,10 +178,10 @@ export function ProjectOverviewPage() {
                 <p className="text-sm leading-relaxed text-muted-foreground">{content.executiveSummary}</p>
                 <div className="mt-5 grid gap-3 sm:grid-cols-3">
                   {stats.map((s) => (
-                    <div key={s.label} className="rounded-lg border bg-muted/30 p-3">
-                      <s.icon className="size-4 text-primary" />
-                      <div className="mt-2 text-2xl font-semibold tabular-nums">{s.value}</div>
-                      <div className="text-xs text-muted-foreground">{s.label}</div>
+                    <div key={s.label} className="group rounded-2xl border-2 border-border bg-canvas p-4 transition-all hover:-translate-y-0.5 hover:border-primary/25">
+                      <div className="flex size-9 items-center justify-center rounded-xl bg-pink text-primary transition-transform group-hover:-rotate-6"><s.icon className="size-[18px]" /></div>
+                      <div className="mt-3 font-display text-3xl font-extrabold text-ink tabular-nums">{s.value}</div>
+                      <div className="text-xs font-medium text-muted-foreground">{s.label}</div>
                     </div>
                   ))}
                 </div>
@@ -198,15 +204,15 @@ export function ProjectOverviewPage() {
             ) : (
               <>
                 <div>
-                  <div className="text-xs font-medium text-muted-foreground uppercase">Problem</div>
+                  <div className="text-[11px] font-bold tracking-wider text-primary uppercase">Problem</div>
                   <p className="mt-1 line-clamp-4">{brief.data?.problemStatement || <span className="text-muted-foreground">Not provided</span>}</p>
                 </div>
                 <div>
-                  <div className="text-xs font-medium text-muted-foreground uppercase">Audience</div>
+                  <div className="text-[11px] font-bold tracking-wider text-primary uppercase">Audience</div>
                   <p className="mt-1 line-clamp-3">{brief.data?.targetAudience || <span className="text-muted-foreground">Not provided</span>}</p>
                 </div>
                 <div>
-                  <div className="text-xs font-medium text-muted-foreground uppercase">Expected features</div>
+                  <div className="text-[11px] font-bold tracking-wider text-primary uppercase">Expected features</div>
                   {brief.data?.expectedFeatures.length ? (
                     <ul className="mt-1 list-disc space-y-0.5 pl-4">{brief.data.expectedFeatures.slice(0, 6).map((f) => <li key={f}>{f}</li>)}</ul>
                   ) : (
@@ -229,7 +235,7 @@ export function ProjectOverviewPage() {
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              className="bg-destructive hover:bg-destructive/90"
+              className={buttonVariants({ variant: 'destructive' })}
               onClick={() => del.mutate(id, { onSuccess: () => (toast.success('Project deleted'), navigate('/')), onError: (e) => toast.error(errorMessage(e)) })}
             >
               Delete project

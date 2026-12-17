@@ -42,7 +42,7 @@ function ItemRow({ item }: { item: ItemChange }) {
   const before = item.before as Record<string, unknown> | string | undefined;
   const after = item.after as Record<string, unknown> | string | undefined;
   return (
-    <li className={cn('rounded-lg border px-3 py-2.5 text-[13px]', t.row)}>
+    <li className={cn('rounded-xl border px-3 py-2.5 text-[13px]', t.row)}>
       <button type="button" className="flex w-full cursor-pointer items-start gap-2 text-left" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         <t.icon className="mt-0.5 size-3.5 shrink-0" />
         <span className="font-mono text-[11px] font-semibold text-muted-foreground">{item.id.length < 14 ? item.id : ''}</span>
@@ -89,8 +89,8 @@ function SectionCard({ s, description }: { s: SectionDiff; description?: string 
       <div className="p-4">
         {s.kind === 'text' ? (
           <div className="grid gap-3 text-[13px] md:grid-cols-2">
-            <div className="rounded-lg border border-red-200 bg-red-50/60 p-3"><div className="mb-1 text-[11px] font-semibold tracking-wide text-red-800 uppercase">Before</div><span className="whitespace-pre-line">{s.before}</span></div>
-            <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3"><div className="mb-1 text-[11px] font-semibold tracking-wide text-emerald-800 uppercase">After</div><span className="whitespace-pre-line">{s.after}</span></div>
+            <div className="rounded-xl border border-red-200 bg-red-50/60 p-3"><div className="mb-1 text-[11px] font-semibold tracking-wide text-red-800 uppercase">Before</div><span className="whitespace-pre-line">{s.before}</span></div>
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3"><div className="mb-1 text-[11px] font-semibold tracking-wide text-emerald-800 uppercase">After</div><span className="whitespace-pre-line">{s.after}</span></div>
           </div>
         ) : (
           <ul className="space-y-2">{s.items.map((i) => <ItemRow key={`${i.change}-${i.id}`} item={i} />)}</ul>
@@ -112,7 +112,7 @@ export function DiffView({ diff, descriptions = {} }: { diff: PrdDiff; descripti
         <Badge variant="danger">−{diff.totals.removed} removed</Badge>
         <span className="text-muted-foreground">across {changed.length} section{changed.length === 1 ? '' : 's'}</span>
       </div>
-      {changed.length === 0 && <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">These versions are identical.</p>}
+      {changed.length === 0 && <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">These versions are identical.</p>}
       {changed.map((s) => <SectionCard key={s.key} s={s} description={descriptions[s.key]} />)}
       {unchanged.length > 0 && (
         <p className="text-xs text-muted-foreground">

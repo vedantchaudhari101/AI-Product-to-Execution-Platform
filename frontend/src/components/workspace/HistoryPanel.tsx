@@ -8,9 +8,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { SECTION_LABELS } from './meta';
 
 const SOURCE: Record<PrdVersionSummary['source'], { label: string; icon: typeof Bot; tone: string }> = {
-  generated: { label: 'AI generated', icon: Bot, tone: 'bg-violet-100 text-violet-700' },
+  generated: { label: 'AI generated', icon: Bot, tone: 'bg-primary-soft text-primary' },
   refined: { label: 'AI refinement', icon: Sparkles, tone: 'bg-primary/10 text-primary' },
-  restored: { label: 'Restored', icon: Undo2, tone: 'bg-sky-100 text-sky-700' },
+  restored: { label: 'Restored', icon: Undo2, tone: 'bg-pink text-primary-strong' },
   edited: { label: 'Manual edit', icon: Pencil, tone: 'bg-amber-100 text-amber-700' },
 };
 

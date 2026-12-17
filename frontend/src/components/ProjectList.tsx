@@ -33,8 +33,8 @@ export function ReviewProgress({ project }: { project: Project }) {
   const pct = total ? Math.round((done / total) * 100) : 100;
   return (
     <div className="max-w-44" title={`${decided}/${r.assumptions} assumptions reviewed · ${r.questionsAnswered}/${r.questions} questions answered`}>
-      <div className="h-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary/70" style={{ width: `${pct}%` }} /></div>
-      <div className="mt-1 text-[11px] text-muted-foreground">{pct}% reviewed</div>
+      <div className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-gradient-to-r from-[#8b5cf6] to-primary transition-all duration-700" style={{ width: `${pct}%` }} /></div>
+      <div className="mt-1 text-[11px] font-medium text-muted-foreground">{pct}% reviewed</div>
     </div>
   );
 }
@@ -48,14 +48,17 @@ function ProjectRow({ project, onEdit }: { project: Project; onEdit: (p: Project
       tabIndex={0}
       onClick={() => navigate(`/projects/${project.id}`)}
       onKeyDown={(e) => e.key === 'Enter' && navigate(`/projects/${project.id}`)}
-      className="group grid cursor-pointer grid-cols-1 gap-3 px-5 py-4 transition-colors hover:bg-muted/40 md:grid-cols-[minmax(0,2.2fr)_1fr_1.2fr_1fr_auto] md:items-center"
+      className="group grid cursor-pointer grid-cols-1 gap-3 px-5 py-4 transition-colors outline-none hover:bg-primary-soft/40 focus-visible:bg-primary-soft/50 md:grid-cols-[minmax(0,2.2fr)_1fr_1.2fr_1fr_auto] md:items-center"
     >
-      <div className="min-w-0">
-        <div className="flex items-center gap-2">
-          <span className="truncate font-medium group-hover:text-primary">{project.name}</span>
-          <ArrowUpRight className="size-3.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-pink font-display text-sm font-extrabold text-primary transition-transform duration-300 group-hover:scale-105 group-hover:-rotate-6">{project.name.slice(0, 1).toUpperCase()}</div>
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="truncate font-display text-[15px] font-extrabold group-hover:text-primary">{project.name}</span>
+            <ArrowUpRight className="size-3.5 -translate-x-1 text-primary opacity-0 transition-all group-hover:translate-x-0 group-hover:opacity-100" />
+          </div>
+          <p className="mt-0.5 truncate text-[13px] text-muted-foreground">{project.description || 'No description'}</p>
         </div>
-        <p className="mt-0.5 truncate text-[13px] text-muted-foreground">{project.description || 'No description'}</p>
       </div>
       <div><ProjectStatusBadge status={project.status} /></div>
       <div className="space-y-1.5">
@@ -108,7 +111,7 @@ export function ProjectList({ limit = 20, title }: { limit?: number; title?: str
   return (
     <div>
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
-        {title && <h2 className="mr-auto text-base font-semibold">{title}</h2>}
+        {title && <h2 className="mr-auto text-lg font-extrabold">{title}</h2>}
         <div className="relative sm:w-64">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search projects" className="pl-9" aria-label="Search projects" />
@@ -162,7 +165,7 @@ export function ProjectList({ limit = 20, title }: { limit?: number; title?: str
         )
       ) : (
         <Card className={`divide-y overflow-hidden transition-opacity ${isFetching ? 'opacity-70' : ''}`}>
-          <div className="hidden grid-cols-[minmax(0,2.2fr)_1fr_1.2fr_1fr_auto] gap-3 bg-muted/40 px-5 py-2 text-xs font-medium text-muted-foreground md:grid">
+          <div className="hidden grid-cols-[minmax(0,2.2fr)_1fr_1.2fr_1fr_auto] gap-3 bg-muted/60 px-5 py-2.5 text-[11px] font-bold tracking-wider text-muted-foreground uppercase md:grid">
             <span>Project</span><span>Status</span><span>PRD</span><span>Deadline / team</span><span className="w-8" />
           </div>
           {data.items.map((p) => <ProjectRow key={p.id} project={p} onEdit={setEditing} />)}

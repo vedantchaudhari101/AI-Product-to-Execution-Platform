@@ -141,7 +141,7 @@ export function DocumentUploader({ projectId, readOnly = false }: { projectId: s
       {(existing.length > 0 || pending.length > 0) && (
         <ul className="space-y-2">
           {existing.map((d) => (
-            <li key={d.id} className="flex items-start gap-3 rounded-xl border bg-card p-3 shadow-xs animate-fade-in">
+            <li key={d.id} className="flex items-start gap-3 rounded-xl border bg-card p-3 shadow-soft animate-fade-in">
               <FormatIcon format={d.format} />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">

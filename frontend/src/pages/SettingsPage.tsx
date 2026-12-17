@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { Copy, RefreshCw, Trash2, UserPlus } from 'lucide-react';
+import { Copy, RefreshCw, Settings, Trash2, UserPlus } from 'lucide-react';
 import { useChangePassword, useCan, useMembers, useOrgDetails, useOrgMutations, useUpdateProfile } from '@/api/hooks';
 import type { Role } from '@/api/types';
 import { errorMessage } from '@/lib/api';
@@ -45,7 +45,7 @@ function ProfileTab() {
           <Field label="Full name" htmlFor="s-name"><Input id="s-name" value={name} onChange={(e) => setName(e.target.value)} /></Field>
           <Field label="Avatar URL" htmlFor="s-avatar" optional><Input id="s-avatar" value={avatarUrl} onChange={(e) => setAvatarUrl(e.target.value)} placeholder="https://…" /></Field>
         </CardContent>
-        <CardFooter className="justify-end bg-muted/30">
+        <CardFooter className="justify-end rounded-b-2xl bg-canvas py-4">
           <Button
             loading={updateProfile.isPending}
             disabled={name.trim().length < 2}
@@ -65,7 +65,7 @@ function ProfileTab() {
           {hasPassword && <Field label="Current password" htmlFor="s-cur"><Input id="s-cur" type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></Field>}
           <Field label="New password" htmlFor="s-new" hint="8+ characters with a letter and a number."><Input id="s-new" type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
         </CardContent>
-        <CardFooter className="justify-end bg-muted/30">
+        <CardFooter className="justify-end rounded-b-2xl bg-canvas py-4">
           <Button
             variant="outline"
             loading={changePassword.isPending}
@@ -115,7 +115,7 @@ function OrganizationTab() {
           )}
         </CardContent>
         {can('org:update') && (
-          <CardFooter className="justify-end bg-muted/30">
+          <CardFooter className="justify-end rounded-b-2xl bg-canvas py-4">
             <Button
               disabled={!orgForm || form.name.trim().length < 2}
               loading={m.update.isPending}
@@ -153,7 +153,7 @@ function OrganizationTab() {
           {members.isLoading ? (
             <Skeleton className="h-24" />
           ) : (
-            <div className="divide-y rounded-lg border">
+            <div className="divide-y overflow-hidden rounded-2xl border-2">
               {members.data?.map((mem) => (
                 <div key={mem.userId} className="flex items-center gap-3 px-4 py-3">
                   <Avatar>{mem.avatarUrl && <AvatarImage src={mem.avatarUrl} alt="" />}<AvatarFallback>{initials(mem.name)}</AvatarFallback></Avatar>
@@ -187,7 +187,7 @@ function OrganizationTab() {
 export function SettingsPage() {
   return (
     <div className="mx-auto max-w-3xl animate-fade-in">
-      <PageHeader title="Settings" description="Manage your profile and organization." />
+      <PageHeader icon={Settings} title="Settings" description="Manage your profile and organization." />
       <Tabs defaultValue="profile">
         <TabsList>
           <TabsTrigger value="profile">Profile</TabsTrigger>

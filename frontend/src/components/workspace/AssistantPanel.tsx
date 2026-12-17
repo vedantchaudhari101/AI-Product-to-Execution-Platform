@@ -27,12 +27,12 @@ export function RefinementStatusBadge({ status }: { status: RefinementStatus }) 
 function ActiveRefinement({ r, onReview }: { r: Refinement; onReview: (id: string) => void }) {
   if (r.status === 'generating') {
     return (
-      <div className="overflow-hidden rounded-xl border border-sky-200 bg-sky-50/70" role="status" aria-live="polite">
-        <div className="relative h-1 overflow-hidden bg-sky-100"><div className="absolute inset-y-0 w-1/3 animate-shimmer bg-sky-500" /></div>
+      <div className="overflow-hidden rounded-2xl border-2 border-primary/20 bg-primary-soft/50" role="status" aria-live="polite">
+        <div className="relative h-2 overflow-hidden bg-primary-soft"><div className="progress-stripes absolute inset-0 animate-stripes bg-[#8b5cf6]" /></div>
         <div className="p-3.5">
-          <div className="flex items-center gap-2 text-sm font-medium text-sky-900"><Loader2 className="size-4 animate-spin" /> Working on your request</div>
-          <p className="mt-1 line-clamp-2 text-[13px] text-sky-900/80">“{r.prompt}”</p>
-          <ol className="mt-3 space-y-1 text-xs text-sky-900/70">
+          <div className="flex items-center gap-2 text-sm font-medium text-primary-strong"><Loader2 className="size-4 animate-spin" /> Working on your request</div>
+          <p className="mt-1 line-clamp-2 text-[13px] text-foreground/75">“{r.prompt}”</p>
+          <ol className="mt-3 space-y-1 text-xs text-muted-foreground">
             <li>✓ Sent the current PRD, your decisions and answers</li>
             <li className="flex items-center gap-1"><Loader2 className="size-3 animate-spin" /> Drafting changes to the affected sections</li>
             <li className="opacity-60">Validating and comparing with version {r.baseVersion}</li>
@@ -42,7 +42,7 @@ function ActiveRefinement({ r, onReview }: { r: Refinement; onReview: (id: strin
     );
   }
   return (
-    <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 animate-fade-in">
+    <div className="rounded-2xl border-2 border-amber-200 bg-amber-50/70 p-3.5 animate-pop-in">
       <div className="flex items-center gap-2 text-sm font-medium text-amber-900"><Sparkles className="size-4" /> Proposed changes ready</div>
       <p className="mt-1 text-[13px] text-amber-900/80">{r.summary}</p>
       <div className="mt-2 flex flex-wrap gap-1">{r.changedSections.map((s) => <Badge key={s} variant="outline" className="bg-white/60">{SECTION_LABELS[s] ?? s}</Badge>)}</div>
@@ -73,7 +73,7 @@ export function AssistantPanel({ projectId, prd, canEdit, onReview }: { projectI
       <div className="space-y-3 p-4">
         {active && <ActiveRefinement r={active} onReview={onReview} />}
         {canEdit && !locked ? (
-          <div className="rounded-xl border bg-card shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/15">
+          <div className="rounded-2xl border-2 border-input bg-card transition-colors focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/12">
             <label htmlFor="refine-prompt" className="sr-only">Describe the change you want</label>
             <textarea
               id="refine-prompt"
@@ -96,14 +96,14 @@ export function AssistantPanel({ projectId, prd, canEdit, onReview }: { projectI
             </div>
           </div>
         ) : (
-          <p className="rounded-lg border border-dashed px-3 py-2.5 text-[13px] text-muted-foreground">
+          <p className="rounded-xl border border-dashed px-3 py-2.5 text-[13px] text-muted-foreground">
             {locked ? 'This PRD is approved. Reopen it to request AI changes.' : 'You can view refinement history. Project managers and admins can request changes.'}
           </p>
         )}
         {canEdit && !locked && !busy && (
           <div className="flex flex-wrap gap-1.5">
             {SUGGESTED_PROMPTS.map((s) => (
-              <button key={s} type="button" onClick={() => setPrompt(s)} className="cursor-pointer rounded-full border bg-card px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground">
+              <button key={s} type="button" onClick={() => setPrompt(s)} className="cursor-pointer rounded-full border-2 bg-card px-3 py-1 text-xs font-semibold text-muted-foreground transition-all hover:-translate-y-px hover:border-primary/40 hover:bg-pink hover:text-primary-strong active:translate-y-0">
                 {s}
               </button>
             ))}
@@ -120,7 +120,7 @@ export function AssistantPanel({ projectId, prd, canEdit, onReview }: { projectI
           <ul className="space-y-2">
             {history.data.map((r) => (
               <li key={r.id}>
-                <button type="button" onClick={() => onReview(r.id)} className="w-full cursor-pointer rounded-lg border bg-card px-3 py-2.5 text-left transition-colors hover:bg-muted/50">
+                <button type="button" onClick={() => onReview(r.id)} className="w-full cursor-pointer rounded-xl border bg-card px-3 py-2.5 text-left transition-colors hover:bg-muted/50">
                   <div className="flex items-start justify-between gap-2">
                     <span className="line-clamp-2 text-[13px] font-medium">{r.kind === 'clarifications' ? 'Apply answers and assumption decisions' : r.prompt}</span>
                     <RefinementStatusBadge status={r.status} />
