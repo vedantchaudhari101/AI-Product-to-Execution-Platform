@@ -190,6 +190,32 @@ Brief (user input)  ──submit──▶  POST /brief/submit
 - **Approval** locks the PRD (edits and regeneration return 409), records `approvedBy`, `approvedAt` and `approvedVersion`, and moves the project from draft/planning to **active**. **Reopen** returns it to draft.
 - A generation orphaned by a restart is marked failed on the next boot.
 
+### Detailed PRD (schema v2)
+
+The PRD has 20 sections: executive summary, product vision, problem statement, goals, target audience and personas, product scope, in-scope and out-of-scope items, user journeys, functional requirements (ID, title, description, priority, module, acceptance criteria), non-functional requirements, epics, user stories (ID, title, description, epic, priority, acceptance criteria), an acceptance-criteria matrix, business rules, technical constraints, external dependencies, assumptions, clarification questions (free text, single choice, multiple choice; required or optional), risks and MVP recommendations.
+
+Every item carries `source` (`user_brief`, `uploaded_document`, `clarification_answer`, `ai_assumption`) and an optional `sourceRef` (document name or question ID), so user-supplied, document-extracted and AI-assumed content is shown separately. Unanswered questions are their own section. PRDs stored in the earlier v1 shape are upgraded when read (`prd.legacy.ts`); nothing is rewritten in the database and no content is invented.
+
+### Requirement documents
+
+`POST /projects/:id/documents` accepts PDF, DOCX and DOC (multipart, several files). Each file is checked by extension, declared MIME type **and** magic bytes, then its text is extracted (pdf-parse, mammoth, word-extractor). Files are stored privately under `UPLOAD_DIR/<orgId>/<random key>` (mode 0600). The original name is only metadata and never used as a path. Files are never executed or served back. Empty files and scanned PDFs without a text layer are stored but flagged (`empty`, `needs_ocr`) and excluded from generation, and the UI explains why. Unreadable files are rejected with 422. Duplicates (same SHA-256) return 409. A brief can be submitted with a short description when at least one readable document is uploaded. Document text is passed to the model inside `<document>` tags with a size budget, and the prompt tells the model to ignore instructions inside documents.
+
+### AI refinement, assumptions and questions
+
+```
+prompt or answers ─▶ PRDRefinement {status: generating}  (202; one at a time per PRD)
+                          │ model returns only the changed sections + summary + per-section reasons + removals
+                          │ backend merges over the current PRD, validates with the full Zod schema, diffs by item ID
+                          ▼
+                     status "ready" (proposal) ──accept──▶ new PRDVersion {source: "refined"}
+                                               ──reject──▶ nothing changes
+```
+
+- The model never writes to the database, and unrelated sections are kept byte-for-byte because only returned sections are replaced. IDs are preserved. Removing an item without a stated reason produces a warning on the proposal.
+- A proposal is tied to the version it was based on. If the PRD changes first, the proposal becomes `superseded`.
+- Assumptions are reviewed one by one (`pending`, `confirmed`, `rejected`, with an optional note) and saved immediately. Question answers can be saved individually or submitted together. Submitting sends the answers and assumption decisions to the model, which returns a proposal for review. Accepted answers are marked `incorporated`.
+- History lists every version with its source, changed sections and the request that produced it. Any two versions can be compared, and restoring an old version creates a new version (nothing is overwritten). Manual editing remains available as an advanced JSON editor.
+
 ---
 
 ## Database schema
@@ -204,14 +230,16 @@ All collections have `createdAt`/`updatedAt` (PRDVersion: `createdAt` only).
 | **organizationmembers** | `organization`, `user`, `role` (`admin`/`project_manager`/`developer`/`viewer`), `invitedBy` | `{organization, user}` unique, `user` |
 | **projects** | `organization`, `name`, `description`, `owner`, `targetDeadline`, `teamSize`, `status` (`draft`/`planning`/`active`/`completed`/`archived`) | `{organization, updatedAt}`, `{organization, status}`, text on name/description |
 | **productbriefs** | `organization`, `project`, `productDescription`, `problemStatement`, `targetAudience`, `objectives[]`, `expectedFeatures[]`, `constraints`, `status` (`draft`/`submitted`), `submittedAt`, `updatedBy` | `project` unique |
-| **prds** | `organization`, `project`, `content` (validated PRD JSON), `currentVersion`, `generationStatus`, `generationError`, `generationStartedAt`, `lastGeneratedAt`, `approvalStatus`, `approvedBy`, `approvedAt`, `approvedVersion`, `aiProvider`, `aiModel` | `project` unique, `{organization, generationStatus, approvalStatus}` |
-| **prdversions** | `organization`, `project`, `prd`, `version`, `source` (`generated`/`edited`), `content`, `changeSummary`, `createdBy`, `aiProvider`, `aiModel` | `{prd, version}` unique, `{organization, project}` |
+| **prds** | `organization`, `project`, `content` (validated PRD JSON), `sources[]`, `assumptionReviews[]` (`assumptionId`, `status`, `note`), `questionAnswers[]` (`questionId`, `answer`, `selectedOptions`, `status` answered/incorporated), `currentVersion`, `generationStatus`, `generationError`, `generationStartedAt`, `lastGeneratedAt`, `approvalStatus`, `approvedBy`, `approvedAt`, `approvedVersion`, `aiProvider`, `aiModel` | `project` unique, `{organization, generationStatus, approvalStatus}` |
+| **prdversions** | `organization`, `project`, `prd`, `version`, `source` (`generated`/`edited`/`refined`/`restored`), `content`, `changeSummary`, `changedSections[]`, `refinement`, `restoredFrom`, `sources[]`, `createdBy`, `aiProvider`, `aiModel` | `{prd, version}` unique, `{organization, project}` |
+| **prdrefinements** | `organization`, `project`, `prd`, `kind` (`prompt`/`clarifications`), `prompt`, `baseVersion`, `status` (`generating`/`ready`/`failed`/`accepted`/`rejected`/`superseded`), `proposedContent`, `summary`, `changes[]`, `changedSections[]`, `warnings[]`, `error`, `resultVersion`, `rejectionReason`, `createdBy`, `decidedBy`, `decidedAt` | `{prd, createdAt}`, `{organization, project, status}` |
+| **projectdocuments** | `organization`, `project`, `originalName`, `format` (`pdf`/`docx`/`doc`), `mimeType`, `size`, `sha256`, `storageKey`, `extractionStatus` (`ready`/`empty`/`needs_ocr`), `extractionMessage`, `extractedText` (select:false), `textLength`, `pageCount`, `uploadedBy` | `{organization, project, createdAt}` (duplicates are checked by SHA-256 in the service) |
 
 Design notes:
 - The **brief is kept separate from the PRD**, so user input is never overwritten by AI output and can be re-used for regeneration. Project name, deadline and team size live on the project (no duplication); the brief editor updates them there.
 - PRD `content` is stored as a document validated by Zod rather than duplicated as a Mongoose schema, to keep one source of truth.
 - Project lists join brief and PRD status with an aggregation `$lookup` instead of denormalizing status onto the project.
-- Deleting a project (admin only) cascades to its brief, PRD and versions.
+- Deleting a project (admin only) cascades to its brief, PRD, versions, refinements and uploaded documents (including the files).
 
 ---
 
@@ -272,6 +300,17 @@ All endpoints are under `/api`. 🔒 = needs `Authorization: Bearer <token>`. �
 | POST | `/projects/:id/prd/reopen` | `prd:approve` |
 | GET | `/projects/:id/prd/versions` | `prd:read` |
 | GET | `/projects/:id/prd/versions/:version` | `prd:read` |
+| GET | `/projects/:id/prd/compare?from=&to=` | `prd:read`: section-by-section diff |
+| POST | `/projects/:id/prd/versions/:version/restore` | `prd:edit`: restore as a new version |
+| GET / POST | `/projects/:id/prd/refinements` | list / `prd:edit` start `{prompt}` (202) |
+| GET | `/projects/:id/prd/refinements/:refinementId` | `prd:read`: proposal with diff |
+| POST | `/projects/:id/prd/refinements/:refinementId/accept` | `prd:edit` |
+| POST | `/projects/:id/prd/refinements/:refinementId/reject` | `prd:edit`: `{reason?}` |
+| PATCH | `/projects/:id/prd/assumptions/:assumptionId` | `prd:edit`: `{status, note?}` |
+| PUT | `/projects/:id/prd/questions/answers` | `prd:edit`: save answers `{answers[]}` |
+| POST | `/projects/:id/prd/questions/submit` | `prd:edit`: save and send answers + assumption decisions to the AI (202) |
+| GET / POST | `/projects/:id/documents` | `project:read` / `brief:write` (multipart `files`) |
+| GET / DELETE | `/projects/:id/documents/:documentId` | `project:read` / `brief:write` |
 | GET | `/projects/:id/requirements` | `prd:read`: FRs, NFRs, epics, stories |
 
 ### Misc
@@ -299,6 +338,7 @@ See `.env.example` for the full annotated list.
 | `GOOGLE_CLIENT_ID` | for Google login | OAuth web client ID |
 | `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_MAX_OUTPUT_TOKENS` | for PRD generation with Gemini | See [Configuring the LLM](#configuring-the-llm) |
 | `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL`, `LLM_BASE_URL`, `LLM_TIMEOUT_MS`, `LLM_MAX_TOKENS` | for other providers | See [Configuring the LLM](#configuring-the-llm) |
+| `UPLOAD_DIR`, `MAX_UPLOAD_MB`, `MAX_DOCUMENTS_PER_PROJECT` | no | Private upload folder (default `uploads`), per-file limit (default 10, max 50), files per project (default 10) |
 | `VITE_API_URL` (frontend) | no | Only if the API is on another origin; defaults to same-origin `/api` |
 | `VITE_API_PROXY_TARGET` (frontend dev) | no | Where Vite proxies `/api` (compose sets `http://backend:4000`) |
 
@@ -321,7 +361,9 @@ cd e2e && npm install && CHROME_PATH=/path/to/chrome npm test
 
 ### Results from the last run
 
-**Backend: 45/45 tests passed** (Vitest + Supertest, real MongoDB 7), `tsc --noEmit` clean.
+**Phase 1 enhancements (latest run):** backend **114/114** tests passed across 10 files, frontend **9/9**, both type checks clean, `vite build` succeeds. New coverage: v2 schema validation and v1 upgrade; PDF, DOCX and DOC extraction from real files; empty files, scanned PDFs, wrong extensions, spoofed MIME types, oversized files, duplicates and path-traversal names; tenant isolation for documents; refinement that keeps unrelated sections and IDs, rejects invalid output and never saves before accept; reject, supersede and concurrency; assumption review persistence; required-question checks and answer submission; version compare and restore. The browser walkthrough (`e2e/flow.cjs`, 15 steps) covers brief + DOCX upload, generation, assumptions, questions, answer-driven update, a prompt refinement (rejected, then accepted), compare, restore, approval, dashboard, tablet and mobile, again with the scripted test provider.
+
+**Earlier Phase 1 run — Backend: 45/45 tests passed** (Vitest + Supertest, real MongoDB 7), `tsc --noEmit` clean.
 
 | Area | What is verified |
 |---|---|
@@ -355,6 +397,9 @@ cd e2e && npm install && CHROME_PATH=/path/to/chrome npm test
 - **Background generation runs in-process.** If the server restarts mid-generation, that run is marked failed on boot and can be retried. A durable queue (Redis/RabbitMQ) is planned for Phase 2.
 - Rate limiting is in-memory (per instance). Use a shared store if you run several backend instances.
 - No password reset or email verification flow yet.
+- **No OCR.** Scanned PDFs are detected and flagged, not read. Legacy `.doc` files are read with `word-extractor`, which handles text but not embedded objects.
+- **Refinements run in-process** like generation; one runs at a time per PRD, and an orphaned run is marked failed on boot.
+- Manual PRD editing is a JSON editor (advanced). Most changes are expected to go through AI refinement with review.
 - The frontend bundle is about 236 kB gzipped in one chunk; route-level code splitting is a possible improvement.
 
 ## Extending to Phases 2 and 3

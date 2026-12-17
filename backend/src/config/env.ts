@@ -21,14 +21,19 @@ const EnvSchema = z.object({
   LLM_API_KEY: z.string().optional().default(''),
   LLM_MODEL: z.string().optional().default(''),
   LLM_BASE_URL: z.string().optional().default(''),
-  LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(120000),
+  LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(300000),
   LLM_MAX_TOKENS: z.coerce.number().int().positive().default(16000),
 
   // Gemini (@google/genai). The key is read only here, on the server.
   GEMINI_API_KEY: z.string().optional().default(''),
   GEMINI_MODEL: z.string().optional().default(''),
   // Gemini thinking tokens count toward this limit, so it is higher than LLM_MAX_TOKENS.
-  GEMINI_MAX_OUTPUT_TOKENS: z.coerce.number().int().positive().default(32768),
+  GEMINI_MAX_OUTPUT_TOKENS: z.coerce.number().int().positive().default(65536),
+
+  // Uploaded requirement documents. Stored outside any web root under random names; never served.
+  UPLOAD_DIR: z.string().default('uploads'),
+  MAX_UPLOAD_MB: z.coerce.number().positive().max(50).default(10),
+  MAX_DOCUMENTS_PER_PROJECT: z.coerce.number().int().positive().default(10),
 
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 });

@@ -101,7 +101,7 @@ describe('GeminiService', () => {
       () => ok(JSON.stringify(validPrd)),
       async (svc, seen) => {
         const { content, provider } = await svc.generatePrd(brief);
-        expect(content.overview.productName).toBe('FoodDash');
+        expect(content.productName).toBe('FoodDash');
         expect(provider).toBe('gemini');
         expect(seen[0].body.contents[0].parts[0].text).toContain('<brief>');
       },
@@ -118,7 +118,7 @@ describe('GeminiService', () => {
   });
 
   it.each([
-    ['truncated output', ok('{"overview":', 'MAX_TOKENS'), 'TRUNCATED'],
+    ['truncated output', ok('{"productName":', 'MAX_TOKENS'), 'TRUNCATED'],
     ['safety stop', ok('', 'SAFETY'), 'REFUSED'],
     ['blocked prompt', { json: { promptFeedback: { blockReason: 'PROHIBITED_CONTENT' } } }, 'REFUSED'],
     ['invalid JSON', ok('not json'), 'MALFORMED_JSON'],

@@ -1,36 +1,47 @@
 import { useEffect, useState } from 'react';
-import { Link, useBlocker, useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { toast } from 'sonner';
-import { AlertTriangle, ArrowLeft, CheckCircle2, Lock, Pencil, RefreshCw, RotateCcw, Save, Sparkles, X } from 'lucide-react';
-import { useAIStatus, useApprovePrd, useCan, useGeneratePrd, usePrd, useProject, useReopenPrd, useUpdatePrd } from '@/api/hooks';
-import type { PrdContent } from '@/api/types';
+import {
+  AlertTriangle, ArrowLeft, Braces, CheckCircle2, ChevronRight, FileText, History, Lightbulb, Lock, MessageCircleQuestion, MoreHorizontal, PanelRightClose,
+  PanelRightOpen, RefreshCw, RotateCcw, Sparkles, X,
+} from 'lucide-react';
+import { useAIStatus, useApprovePrd, useCan, useGeneratePrd, usePrd, useProject, useReopenPrd, useRestoreVersion, useSubmitAnswers } from '@/api/hooks';
+import type { Prd } from '@/api/types';
 import { ApiError, errorMessage } from '@/lib/api';
-import { formatDate, timeAgo } from '@/lib/utils';
-import { PageHeader } from '@/components/PageHeader';
+import { cn, formatDate, timeAgo } from '@/lib/utils';
+import { useMediaQuery } from '@/lib/useMediaQuery';
 import { EmptyState } from '@/components/EmptyState';
 import { PrdStatusBadge } from '@/components/StatusBadge';
-import { PrdDocument } from '@/components/prd/PrdDocument';
-import { VersionHistory } from '@/components/prd/VersionHistory';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Field } from '@/components/ui/field';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { SourceLegend } from '@/components/workspace/atoms';
+import { PrdDocumentView } from '@/components/workspace/PrdDocumentView';
+import { SectionNav } from '@/components/workspace/SectionNav';
+import { AssistantPanel } from '@/components/workspace/AssistantPanel';
+import { AssumptionsPanel } from '@/components/workspace/AssumptionsPanel';
+import { QuestionsPanel, useQuestionDrafts } from '@/components/workspace/QuestionsPanel';
+import { HistoryPanel } from '@/components/workspace/HistoryPanel';
+import { ProposalReviewDialog } from '@/components/workspace/ProposalReviewDialog';
+import { AdvancedEditDialog, CompareDialog, VersionViewDialog } from '@/components/workspace/VersionDialogs';
+import { DOC_SECTIONS } from '@/components/workspace/meta';
+
+type PanelTab = 'assistant' | 'assumptions' | 'questions' | 'history';
 
 function GeneratingState() {
   return (
-    <Card className="overflow-hidden">
-      <div className="h-1 w-full overflow-hidden bg-primary/10"><div className="h-full w-1/3 animate-[shimmer_1.4s_ease-in-out_infinite] bg-primary" style={{ animationName: 'pulse' }} /></div>
+    <Card className="mx-auto mt-10 max-w-2xl overflow-hidden">
+      <div className="relative h-1 w-full overflow-hidden bg-primary/10"><div className="absolute inset-y-0 w-1/3 animate-shimmer bg-primary" /></div>
       <CardContent className="py-10 text-center">
         <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary"><Sparkles className="size-6 animate-pulse" /></div>
         <h3 className="font-semibold">Drafting your PRD</h3>
         <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
-          The AI is writing requirements, epics and user stories from your brief. The result is validated before it is saved. This page updates automatically.
+          The AI is writing all 20 sections from your brief and documents. The result is validated before it is saved. This page updates automatically, usually within a few minutes.
         </p>
         <div className="mx-auto mt-8 grid max-w-xl gap-2 text-left">
           {[80, 95, 60, 88, 72].map((w, i) => <Skeleton key={i} className="h-3" style={{ width: `${w}%` }} />)}
@@ -40,201 +51,382 @@ function GeneratingState() {
   );
 }
 
+/** Submit answers + decisions to the AI. Shared by the assumptions and questions panels. */
+function ApplyFooter({ prd, onSubmit, pending }: { prd: Prd; onSubmit: () => void; pending: boolean }) {
+  const s = prd.reviewSummary;
+  const missingRequired = s.questions.required - s.questions.requiredAnswered;
+  const busy = prd.activeRefinement?.status === 'generating';
+  return (
+    <div className="border-t bg-card/95 p-3 backdrop-blur">
+      <Button className="w-full" onClick={onSubmit} loading={pending} disabled={busy || prd.approvalStatus === 'approved'}>
+        <Sparkles /> Update PRD with answers and decisions
+      </Button>
+      <p className="mt-1.5 text-center text-[11px] text-muted-foreground">
+        {busy ? 'An AI request is already running.' : missingRequired > 0 ? `${missingRequired} required question${missingRequired === 1 ? '' : 's'} still unanswered.` : 'You will review the proposed changes before they are saved.'}
+      </p>
+    </div>
+  );
+}
+
 export function PrdPage() {
   const { id = '' } = useParams();
   const can = useCan();
   const project = useProject(id);
-  const prd = usePrd(id);
+  const prdQ = usePrd(id);
   const ai = useAIStatus();
   const generate = useGeneratePrd(id);
-  const save = useUpdatePrd(id);
   const approve = useApprovePrd(id);
   const reopen = useReopenPrd(id);
+  const restore = useRestoreVersion(id);
+  const submitAnswers = useSubmitAnswers(id);
 
-  const [draft, setDraft] = useState<PrdContent | null>(null);
-  const [saveOpen, setSaveOpen] = useState(false);
-  const [summary, setSummary] = useState('');
+  const wide = useMediaQuery('(min-width: 1400px)');
+  const showToc = useMediaQuery('(min-width: 1024px)');
+  const [panelOpen, setPanelOpen] = useState<boolean | null>(null);
+  const isPanelOpen = panelOpen ?? wide;
+  const [tab, setTab] = useState<PanelTab>('assistant');
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [reviewId, setReviewId] = useState<string | null>(null);
+  const [viewVersion, setViewVersion] = useState<number | null>(null);
+  const [compare, setCompare] = useState<{ from: number; to: number } | null>(null);
+  const [restoreTarget, setRestoreTarget] = useState<number | null>(null);
   const [confirm, setConfirm] = useState<'approve' | 'regenerate' | 'reopen' | null>(null);
-  const editing = draft !== null;
-  const dirty = editing && JSON.stringify(draft) !== JSON.stringify(prd.data?.content);
+  const [advanced, setAdvanced] = useState(false);
+  const [missing, setMissing] = useState<Set<string>>(new Set());
 
-  // Warn before navigating away from unsaved edits.
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname);
+  const prd = prdQ.data;
+  const drafts = useQuestionDrafts(prd ?? ({ questionAnswers: [], content: null } as unknown as Prd));
+  const highlighted = prd?.activeRefinement?.status === 'ready' ? new Set<string>(prd.activeRefinement.changedSections) : undefined;
+
+  // Announce when a background refinement finishes.
+  const activeStatus = prd?.activeRefinement?.status;
+  const [lastStatus, setLastStatus] = useState(activeStatus);
   useEffect(() => {
-    const handler = (e: BeforeUnloadEvent) => dirty && e.preventDefault();
-    window.addEventListener('beforeunload', handler);
-    return () => window.removeEventListener('beforeunload', handler);
-  }, [dirty]);
+    if (lastStatus === 'generating' && activeStatus === 'ready') toast.success('The AI proposal is ready to review', { action: { label: 'Review', onClick: () => setReviewId(prd?.activeRefinement?.id ?? null) } });
+    setLastStatus(activeStatus);
+  }, [activeStatus]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (prd.isLoading || project.isLoading) {
-    return <div className="space-y-4"><Skeleton className="h-8 w-80" /><Skeleton className="h-10 w-full" /><Skeleton className="h-80" /></div>;
+  if (prdQ.isLoading || project.isLoading) {
+    return <div className="mx-auto max-w-4xl space-y-4 p-8"><Skeleton className="h-8 w-80" /><Skeleton className="h-10 w-full" /><Skeleton className="h-96" /></div>;
   }
-  if (prd.isError || !prd.data) {
-    return <EmptyState icon={AlertTriangle} title="Could not load the PRD" description={errorMessage(prd.error)} action={<Button variant="outline" onClick={() => prd.refetch()}>Retry</Button>} />;
+  if (prdQ.isError || !prd) {
+    return <div className="p-8"><EmptyState icon={AlertTriangle} title="Could not load the PRD" description={errorMessage(prdQ.error)} action={<Button variant="outline" onClick={() => prdQ.refetch()}>Retry</Button>} /></div>;
   }
 
-  const p = prd.data;
-  const approved = p.approvalStatus === 'approved';
-  const generating = p.generationStatus === 'generating';
-  const content = p.content;
+  const approved = prd.approvalStatus === 'approved';
+  const generating = prd.generationStatus === 'generating';
+  const content = prd.content;
+  const canEdit = can('prd:edit') && !approved;
+  const s = prd.reviewSummary;
+  const openQuestions = s.questions.total - s.questions.answered;
 
-  const runGenerate = () =>
-    generate.mutate(undefined, {
-      onSuccess: () => toast.success('Generating a new version…'),
-      onError: (e) => toast.error(errorMessage(e)),
+  const openPanel = (t: PanelTab) => {
+    setTab(t);
+    setPanelOpen(true);
+  };
+  const jump = (sectionId: string) => {
+    setCollapsed((c) => {
+      const n = new Set(c);
+      n.delete(sectionId);
+      return n;
     });
-
-  const doSave = () =>
-    save.mutate(
-      { content: draft!, baseVersion: p.currentVersion, changeSummary: summary.trim() || undefined },
-      {
-        onSuccess: (res) => {
-          toast.success(`Saved as version ${res.currentVersion}`);
-          setDraft(null);
-          setSaveOpen(false);
-          setSummary('');
-        },
-        onError: (e) => {
-          setSaveOpen(false);
-          if (e instanceof ApiError && e.details?.length) {
-            toast.error('Some fields need attention', { description: e.details.slice(0, 4).map((d) => `${d.path.replace(/^content\./, '')}: ${d.message}`).join('\n') });
-          } else toast.error(errorMessage(e));
-        },
+    requestAnimationFrame(() => document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
+  const runGenerate = () =>
+    generate.mutate(undefined, { onSuccess: () => toast.success('Generating a new version…'), onError: (e) => toast.error(errorMessage(e)) });
+  const doSubmitAnswers = () => {
+    const dirty = drafts.dirtyAnswers();
+    submitAnswers.mutate(dirty, {
+      onSuccess: () => {
+        drafts.markSaved(dirty.map((d) => d.questionId));
+        setMissing(new Set());
+        setTab('assistant');
+        toast.success('Sent to the AI. You will review the proposed update before it is saved.');
       },
-    );
+      onError: (e) => {
+        if (e instanceof ApiError && e.code === 'INCOMPLETE_ANSWERS') {
+          const ids = (content?.clarificationQuestions ?? []).filter((q) => q.required && e.message.includes(q.id)).map((q) => q.id);
+          setMissing(new Set(ids));
+          setTab('questions');
+          toast.error('Answer the required questions first', { description: ids.join(', ') });
+        } else toast.error(errorMessage(e));
+      },
+    });
+  };
 
-  const header = (
-    <PageHeader
-      eyebrow={<Link to={`/projects/${id}`} className="inline-flex items-center gap-1 hover:text-foreground"><ArrowLeft className="size-3.5" /> {project.data?.name ?? 'Project'}</Link>}
-      title={content ? `${content.overview.productName} PRD` : 'Product Requirements Document'}
-      description={
-        content ? (
-          <span className="flex flex-wrap items-center gap-2">
-            <PrdStatusBadge generation={p.generationStatus} approval={p.approvalStatus} />
-            <Badge variant="outline">v{p.currentVersion}</Badge>
-            {approved ? <span>Approved {formatDate(p.approvedAt)} (version {p.approvedVersion})</span> : <span>Last generated {timeAgo(p.lastGeneratedAt)}{p.aiModel && ` with ${p.aiModel}`}</span>}
-          </span>
-        ) : undefined
-      }
-      actions={
-        content &&
-        !editing && (
-          <>
-            {approved ? (
-              can('prd:approve') && <Button variant="outline" onClick={() => setConfirm('reopen')}><RotateCcw /> Reopen for edits</Button>
-            ) : (
-              <>
-                {can('prd:generate') && (
-                  <Button variant="outline" onClick={() => setConfirm('regenerate')} disabled={generating || ai.data?.configured === false} loading={generate.isPending}>
-                    <RefreshCw /> Regenerate
-                  </Button>
-                )}
-                {can('prd:edit') && <Button variant="outline" onClick={() => setDraft(structuredClone(content))} disabled={generating}><Pencil /> Edit</Button>}
-                {can('prd:approve') && <Button onClick={() => setConfirm('approve')} disabled={generating}><CheckCircle2 /> Approve PRD</Button>}
-              </>
+  const footer = canEdit ? <ApplyFooter prd={prd} onSubmit={doSubmitAnswers} pending={submitAnswers.isPending} /> : undefined;
+  const tabs: { id: PanelTab; label: string; icon: typeof Sparkles; badge?: number }[] = [
+    { id: 'assistant', label: 'AI assistant', icon: Sparkles },
+    { id: 'assumptions', label: 'Assumptions', icon: Lightbulb, badge: s.assumptions.pending || undefined },
+    { id: 'questions', label: 'Questions', icon: MessageCircleQuestion, badge: openQuestions || undefined },
+    { id: 'history', label: 'History', icon: History },
+  ];
+
+  const panel = content && (
+    <div className="@container flex h-full min-w-0 flex-col bg-card">
+      <div className="flex min-w-0 items-center gap-0.5 border-b px-2 pt-2" role="tablist" aria-label="Workspace panel">
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            role="tab"
+            aria-label={t.label}
+            title={t.label}
+            aria-selected={tab === t.id}
+            onClick={() => setTab(t.id)}
+            className={cn(
+              '-mb-px flex cursor-pointer items-center gap-1.5 border-b-2 border-transparent px-2.5 py-2 text-[13px] font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground',
+              tab === t.id && 'border-primary text-foreground',
             )}
-          </>
-        )
-      }
-    />
+          >
+            <t.icon className="size-3.5" />
+            <span className={cn(tab !== t.id && '@max-[520px]:hidden')}>{t.label}</span>
+            {t.badge ? <span className="rounded-full bg-amber-100 px-1.5 text-[10px] font-semibold text-amber-800">{t.badge}</span> : null}
+          </button>
+        ))}
+        <button type="button" onClick={() => setPanelOpen(false)} className="ml-auto cursor-pointer rounded p-1.5 text-muted-foreground hover:bg-muted" aria-label="Close panel">
+          {wide ? <PanelRightClose className="size-4" /> : <X className="size-4" />}
+        </button>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin" role="tabpanel">
+        {tab === 'assistant' && <AssistantPanel projectId={id} prd={prd} canEdit={can('prd:edit')} onReview={setReviewId} />}
+        {tab === 'assumptions' && <AssumptionsPanel projectId={id} prd={prd} canEdit={canEdit} footer={footer} />}
+        {tab === 'questions' && <QuestionsPanel projectId={id} prd={prd} canEdit={canEdit} state={drafts} missing={missing} footer={footer} />}
+        {tab === 'history' && (
+          <HistoryPanel
+            projectId={id}
+            currentVersion={prd.currentVersion}
+            approvedVersion={prd.approvedVersion}
+            canRestore={canEdit}
+            onView={setViewVersion}
+            onCompare={(from, to) => setCompare({ from, to })}
+            onRestore={setRestoreTarget}
+          />
+        )}
+      </div>
+    </div>
   );
 
-  return (
-    <div className="animate-fade-in pb-24">
-      {header}
-
-      {p.generationStatus === 'failed' && (
-        <div className="mb-6 flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900 sm:flex-row sm:items-center">
-          <AlertTriangle className="size-4 shrink-0" />
-          <div className="flex-1">
-            <span className="font-medium">PRD generation failed.</span> {p.generationError}
-            {content && ' The previous version is still shown below.'}
+  const header = (
+    <header className="sticky top-0 z-20 border-b bg-background/85 backdrop-blur-md max-lg:top-[53px]">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 lg:px-6">
+        <div className="min-w-0 flex-1">
+          <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-xs text-muted-foreground">
+            <Link to="/projects" className="hover:text-foreground">Projects</Link>
+            <ChevronRight className="size-3" />
+            <Link to={`/projects/${id}`} className="inline-flex max-w-48 items-center gap-1 truncate hover:text-foreground"><ArrowLeft className="size-3 lg:hidden" />{project.data?.name ?? 'Project'}</Link>
+            <ChevronRight className="size-3" />
+            <span className="text-foreground">PRD</span>
+          </nav>
+          <div className="mt-0.5 flex flex-wrap items-center gap-2">
+            <h1 className="truncate text-lg font-semibold tracking-tight">{content ? `${content.productName} — Product Requirements` : 'Product Requirements Document'}</h1>
+            {content && <Badge variant="outline" className="font-mono">v{prd.currentVersion}</Badge>}
+            <PrdStatusBadge generation={prd.generationStatus} approval={prd.approvalStatus} />
           </div>
+        </div>
+        {content && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="hidden text-xs text-muted-foreground xl:inline">
+              {approved ? `Approved ${formatDate(prd.approvedAt)}` : `Updated ${timeAgo(prd.updatedAt)}`}
+            </span>
+            {!isPanelOpen && (
+              <Button variant="outline" size="sm" onClick={() => openPanel('assistant')}><PanelRightOpen /> AI assistant</Button>
+            )}
+            {approved ? (
+              can('prd:approve') && <Button variant="outline" size="sm" onClick={() => setConfirm('reopen')}><RotateCcw /> Reopen</Button>
+            ) : (
+              can('prd:approve') && <Button size="sm" onClick={() => setConfirm('approve')} disabled={generating}><CheckCircle2 /> Approve</Button>
+            )}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="More actions"><MoreHorizontal /></Button></DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuItem onSelect={() => openPanel('history')}><History /> Version history</DropdownMenuItem>
+                <DropdownMenuItem asChild><Link to={`/projects/${id}/brief`}><FileText /> Brief and documents</Link></DropdownMenuItem>
+                {can('prd:generate') && !approved && (
+                  <DropdownMenuItem onSelect={() => setConfirm('regenerate')} disabled={generating || ai.data?.configured === false}><RefreshCw /> Regenerate from scratch</DropdownMenuItem>
+                )}
+                {canEdit && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={() => setAdvanced(true)} disabled={generating}><Braces /> Advanced edit (JSON)</DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        )}
+      </div>
+    </header>
+  );
+
+  const banners = (
+    <div className="space-y-3">
+      {prd.generationStatus === 'failed' && (
+        <div className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900 sm:flex-row sm:items-center">
+          <AlertTriangle className="size-4 shrink-0" />
+          <div className="flex-1"><span className="font-medium">PRD generation failed.</span> {prd.generationError}{content && ' The previous version is still shown.'}</div>
           {can('prd:generate') && !approved && <Button size="sm" variant="outline" onClick={runGenerate} loading={generate.isPending}><RefreshCw /> Try again</Button>}
         </div>
       )}
       {approved && (
-        <div className="mb-6 flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
-          <Lock className="size-4 shrink-0" /> This PRD is approved and read-only. It is the agreed baseline for engineering planning.
+        <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+          <Lock className="size-4 shrink-0" /> Approved and read-only (version {prd.approvedVersion}). This is the agreed baseline for engineering planning.
         </div>
       )}
-
-      {generating && !content ? (
-        <GeneratingState />
-      ) : generating && content ? (
-        <>
-          <div className="mb-6 flex items-center gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
-            <Sparkles className="size-4 animate-pulse" /> Generating a new version. You are viewing version {p.currentVersion} until it finishes.
+      {generating && content && (
+        <div className="flex items-center gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+          <Sparkles className="size-4 animate-pulse" /> Generating a new version. You are viewing version {prd.currentVersion} until it finishes.
+        </div>
+      )}
+      {prd.activeRefinement?.status === 'ready' && (
+        <div className="flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 sm:flex-row sm:items-center animate-fade-in">
+          <Sparkles className="size-4 shrink-0 text-amber-600" />
+          <div className="flex-1">
+            <span className="font-medium">The AI proposed changes to {prd.activeRefinement.changedSections.length} section{prd.activeRefinement.changedSections.length === 1 ? '' : 's'}.</span>{' '}
+            <span className="text-amber-900/80">Marked sections below are affected. Nothing is saved until you accept.</span>
           </div>
-          <PrdDocument content={content} />
-        </>
-      ) : !content ? (
-        <EmptyState
-          icon={Sparkles}
-          title="No PRD generated yet"
-          description={
-            ai.data?.configured === false
-              ? 'AI generation is not configured on the server. An administrator needs to set LLM_PROVIDER and LLM_API_KEY.'
-              : 'Submit the product brief to generate a PRD, or generate now from the submitted brief.'
-          }
-          action={
-            <div className="flex gap-2">
-              <Button variant="outline" asChild><Link to={`/projects/${id}/brief`}>Open brief</Link></Button>
-              {can('prd:generate') && project.data?.briefStatus === 'submitted' && ai.data?.configured && (
-                <Button onClick={runGenerate} loading={generate.isPending}><Sparkles /> Generate PRD</Button>
+          <Button size="sm" onClick={() => setReviewId(prd.activeRefinement!.id)}>Review changes</Button>
+        </div>
+      )}
+      {prd.activeRefinement?.status === 'generating' && (
+        <div className="flex items-center gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900" role="status">
+          <Sparkles className="size-4 animate-pulse" /> The AI is working on “{prd.activeRefinement.prompt}”. You can keep reading.
+        </div>
+      )}
+    </div>
+  );
+
+  if (!content) {
+    return (
+      <div className="animate-fade-in">
+        {header}
+        <div className="mx-auto max-w-3xl px-4 py-8">
+          {banners}
+          {generating ? (
+            <GeneratingState />
+          ) : (
+            <EmptyState
+              className="mt-6"
+              icon={Sparkles}
+              title="No PRD generated yet"
+              description={
+                ai.data?.configured === false
+                  ? 'AI generation is not configured on the server. An administrator needs to set GEMINI_API_KEY in the backend .env.'
+                  : 'Write a product brief, upload a requirements document, or both. Then generate a detailed PRD.'
+              }
+              action={
+                <div className="flex gap-2">
+                  <Button variant="outline" asChild><Link to={`/projects/${id}/brief`}>Open brief and documents</Link></Button>
+                  {can('prd:generate') && ai.data?.configured && (
+                    <Button onClick={runGenerate} loading={generate.isPending}><Sparkles /> Generate PRD</Button>
+                  )}
+                </div>
+              }
+            />
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="animate-fade-in">
+      {header}
+      <div className={cn('grid', showToc ? 'lg:grid-cols-[230px_minmax(0,1fr)]' : '', wide && isPanelOpen && 'lg:grid-cols-[230px_minmax(0,1fr)_400px]')}>
+        {showToc && (
+          <aside className="sticky top-[61px] hidden h-[calc(100vh-61px)] border-r bg-sidebar/50 lg:block">
+            <SectionNav
+              content={content}
+              review={s}
+              highlighted={highlighted}
+              onJump={jump}
+              allCollapsed={collapsed.size === DOC_SECTIONS.length}
+              onToggleAll={() => setCollapsed((c) => (c.size === DOC_SECTIONS.length ? new Set() : new Set(DOC_SECTIONS.map((d) => d.id))))}
+            />
+          </aside>
+        )}
+
+        <main className="min-w-0 px-4 pb-24 sm:px-8 lg:px-12">
+          <article className="mx-auto max-w-[820px] pt-8">
+            {banners}
+            <div className="mt-6 mb-2">
+              <div className="text-xs font-medium tracking-wide text-primary uppercase">Product Requirements Document</div>
+              <h2 className="mt-1 text-3xl font-semibold tracking-tight">{content.productName}</h2>
+              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
+                <span>Version {prd.currentVersion}</span>
+                <span>{content.functionalRequirements.length} requirements · {content.userStories.length} stories · {content.epics.length} epics</span>
+                {prd.aiModel && <span>Generated with {prd.aiModel}</span>}
+              </div>
+              {prd.sources.length > 0 && (
+                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[12px] text-muted-foreground">
+                  <FileText className="size-3.5" /> Built from your brief and {prd.sources.map((d) => d.name + (d.truncated ? ' (partly)' : '')).join(', ')}
+                </div>
               )}
+              <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                <button type="button" onClick={() => openPanel('assumptions')} className="flex cursor-pointer items-center gap-3 rounded-xl border bg-card px-3.5 py-2.5 text-left transition-colors hover:border-primary/40">
+                  <Lightbulb className="size-4 text-violet-600" />
+                  <span className="flex-1 text-[13px]"><span className="font-medium">{s.assumptions.pending} assumption{s.assumptions.pending === 1 ? '' : 's'} to review</span><span className="block text-xs text-muted-foreground">{s.assumptions.confirmed} confirmed · {s.assumptions.rejected} rejected</span></span>
+                  <ChevronRight className="size-4 text-muted-foreground" />
+                </button>
+                <button type="button" onClick={() => openPanel('questions')} className="flex cursor-pointer items-center gap-3 rounded-xl border bg-card px-3.5 py-2.5 text-left transition-colors hover:border-primary/40">
+                  <MessageCircleQuestion className="size-4 text-sky-600" />
+                  <span className="flex-1 text-[13px]"><span className="font-medium">{openQuestions} question{openQuestions === 1 ? '' : 's'} to answer</span><span className="block text-xs text-muted-foreground">{s.questions.requiredAnswered}/{s.questions.required} required answered</span></span>
+                  <ChevronRight className="size-4 text-muted-foreground" />
+                </button>
+              </div>
+              <div className="mt-4"><SourceLegend /></div>
             </div>
-          }
-        />
-      ) : (
-        <PrdDocument
-          content={draft ?? content}
-          editing={editing}
-          onChange={setDraft}
-          extraTabs={editing ? undefined : [{ value: 'history', label: 'Version history', content: <VersionHistory projectId={id} currentVersion={p.currentVersion} approvedVersion={p.approvedVersion} /> }]}
-        />
-      )}
+            <PrdDocumentView
+              content={content}
+              collapsed={collapsed}
+              onToggle={(sid) => setCollapsed((c) => { const n = new Set(c); if (n.has(sid)) n.delete(sid); else n.add(sid); return n; })}
+              highlighted={highlighted}
+              reviews={prd.assumptionReviews}
+              answers={prd.questionAnswers}
+              onOpenPanel={openPanel}
+            />
+          </article>
+        </main>
 
-      {editing && (
-        <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-card/90 backdrop-blur lg:left-[260px]">
-          <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-10">
-            <span className="text-[13px] text-muted-foreground">{dirty ? 'Editing · unsaved changes' : 'Editing · no changes yet'}</span>
-            <div className="flex gap-2">
-              <Button variant="outline" onClick={() => setDraft(null)}><X /> Cancel</Button>
-              <Button onClick={() => setSaveOpen(true)} disabled={!dirty}><Save /> Save as new version</Button>
-            </div>
-          </div>
+        {wide && isPanelOpen && (
+          <aside className="sticky top-[61px] h-[calc(100vh-61px)] min-w-0 border-l animate-slide-in-right">{panel}</aside>
+        )}
+      </div>
+
+      {!wide && isPanelOpen && (
+        <div className="fixed inset-0 z-40">
+          <div className="absolute inset-0 bg-black/25" onClick={() => setPanelOpen(false)} />
+          <aside className="absolute inset-y-0 right-0 w-[min(440px,100vw)] border-l shadow-2xl animate-slide-in-right">{panel}</aside>
         </div>
       )}
 
-      <Dialog open={saveOpen} onOpenChange={setSaveOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Save changes</DialogTitle>
-            <DialogDescription>Your edits are saved as version {p.currentVersion + 1}. Earlier versions stay in the history.</DialogDescription>
-          </DialogHeader>
-          <Field label="What changed?" htmlFor="change-summary" optional>
-            <Input id="change-summary" value={summary} onChange={(e) => setSummary(e.target.value)} placeholder="e.g. Tightened MVP scope, added payment stories" maxLength={500} />
-          </Field>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setSaveOpen(false)}>Cancel</Button>
-            <Button onClick={doSave} loading={save.isPending}>Save version</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ProposalReviewDialog key={reviewId ?? 'none'} projectId={id} refinementId={reviewId} currentVersion={prd.currentVersion} canDecide={canEdit} onClose={() => setReviewId(null)} />
+      <VersionViewDialog projectId={id} version={viewVersion} currentVersion={prd.currentVersion} canRestore={canEdit} onClose={() => setViewVersion(null)} onRestore={(v) => { setViewVersion(null); setRestoreTarget(v); }} />
+      <CompareDialog projectId={id} initial={compare} onClose={() => setCompare(null)} />
+      {canEdit && <AdvancedEditDialog projectId={id} open={advanced} content={content} baseVersion={prd.currentVersion} onClose={() => setAdvanced(false)} />}
+
+      <AlertDialog open={restoreTarget !== null} onOpenChange={(o) => !o && setRestoreTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Restore version {restoreTarget}?</AlertDialogTitle>
+            <AlertDialogDescription>Its content is saved as version {prd.currentVersion + 1}. The current version stays in the history, so you can switch back at any time.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => restore.mutate(restoreTarget!, { onSuccess: (p) => toast.success(`Restored as version ${p.currentVersion}`), onError: (e) => toast.error(errorMessage(e)) })}>Restore</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={confirm !== null} onOpenChange={(o) => !o && setConfirm(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>
-              {confirm === 'approve' ? 'Approve this PRD?' : confirm === 'reopen' ? 'Reopen the PRD?' : 'Regenerate the PRD?'}
-            </AlertDialogTitle>
+            <AlertDialogTitle>{confirm === 'approve' ? 'Approve this PRD?' : confirm === 'reopen' ? 'Reopen the PRD?' : 'Regenerate the PRD from scratch?'}</AlertDialogTitle>
             <AlertDialogDescription>
               {confirm === 'approve'
-                ? `Version ${p.currentVersion} becomes the approved baseline and the PRD is locked for editing. The project moves to Active.`
+                ? `Version ${prd.currentVersion} becomes the approved baseline and the PRD is locked. ${s.assumptions.pending ? `${s.assumptions.pending} assumption(s) are still pending review. ` : ''}${s.questions.required - s.questions.requiredAnswered ? `${s.questions.required - s.questions.requiredAnswered} required question(s) are unanswered.` : ''}`
                 : confirm === 'reopen'
-                  ? 'The PRD returns to draft so it can be edited or regenerated. It will need approval again.'
-                  : 'AI will write a new version from the current brief. The current version stays in the history.'}
+                  ? 'The PRD returns to draft so it can be refined. It will need approval again.'
+                  : 'AI writes a completely new version from the brief and documents. To change specific parts, use the AI assistant instead. The current version stays in the history.'}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -248,19 +440,6 @@ export function PrdPage() {
             >
               {confirm === 'approve' ? 'Approve' : confirm === 'reopen' ? 'Reopen' : 'Regenerate'}
             </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      <AlertDialog open={blocker.state === 'blocked'}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle>
-            <AlertDialogDescription>Your edits to the PRD have not been saved.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => blocker.reset?.()}>Keep editing</AlertDialogCancel>
-            <AlertDialogAction className="bg-destructive hover:bg-destructive/90" onClick={() => blocker.proceed?.()}>Discard</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

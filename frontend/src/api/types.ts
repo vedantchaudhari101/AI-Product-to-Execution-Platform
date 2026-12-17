@@ -57,6 +57,17 @@ export interface Project {
     generationError: string | null;
     lastGeneratedAt: string | null;
     approvedAt: string | null;
+    review: {
+      functionalRequirements: number;
+      userStories: number;
+      assumptions: number;
+      assumptionsConfirmed: number;
+      assumptionsRejected: number;
+      questions: number;
+      questionsAnswered: number;
+      requiredQuestions: number;
+      requiredQuestionsAnswered: number;
+    } | null;
   };
   createdAt: string;
   updatedAt: string;
@@ -91,35 +102,102 @@ export interface Brief {
 }
 
 export type Priority = 'must' | 'should' | 'could' | 'wont';
-export type Origin = 'user_provided' | 'ai_inferred';
-export type NfrCategory = 'performance' | 'scalability' | 'security' | 'availability' | 'reliability' | 'maintainability' | 'usability' | 'compliance' | 'other';
+export type Level = 'low' | 'medium' | 'high';
+export type Source = 'user_brief' | 'uploaded_document' | 'clarification_answer' | 'ai_assumption';
+export type NfrCategory =
+  | 'performance' | 'scalability' | 'security' | 'privacy' | 'availability' | 'reliability'
+  | 'maintainability' | 'usability' | 'accessibility' | 'compliance' | 'other';
+export type QuestionType = 'free_text' | 'single_choice' | 'multiple_choice';
 
-export interface Statement { statement: string; origin: Origin }
-export interface FunctionalRequirement { id: string; title: string; description: string; priority: Priority; module: string }
-export interface NonFunctionalRequirement { id: string; category: NfrCategory; title: string; description: string; priority: Priority; isAssumption: boolean }
+interface Sourced { source: Source; sourceRef: string }
+export interface Goal extends Sourced { id: string; goal: string; successMetric: string }
+export interface Persona extends Sourced { id: string; name: string; role: string; description: string; goals: string[]; painPoints: string[] }
+export interface ScopeItem extends Sourced { id: string; feature: string; description: string; priority: Priority }
+export interface OutOfScopeItem extends Sourced { feature: string; reason: string }
+export interface UserJourney { id: string; title: string; personaId: string; steps: string[]; outcome: string }
+export interface FunctionalRequirement extends Sourced {
+  id: string; title: string; description: string; priority: Priority; module: string; acceptanceCriteria: string[]; relatedStoryIds: string[];
+}
+export interface NonFunctionalRequirement extends Sourced {
+  id: string; category: NfrCategory; title: string; description: string; priority: Priority; isAssumption: boolean; acceptanceCriteria: string[];
+}
 export interface Epic { id: string; title: string; description: string; businessValue: string }
-export interface UserStory { id: string; title: string; description: string; priority: Priority; epicId: string; acceptanceCriteria: string[] }
+export interface UserStory extends Sourced { id: string; title: string; description: string; epicId: string; priority: Priority; acceptanceCriteria: string[] }
+export interface BusinessRule extends Sourced { id: string; rule: string; rationale: string }
+export interface TechnicalConstraint extends Sourced { id: string; constraint: string; impact: string }
+export interface ExternalDependency extends Sourced { id: string; name: string; type: string; purpose: string }
+export interface Assumption { id: string; statement: string; category: string; rationale: string; impactIfWrong: string }
+export interface ClarificationQuestion {
+  id: string; question: string; context: string; type: QuestionType; options: string[]; required: boolean; relatedSection: string;
+}
+export interface Risk { id: string; risk: string; likelihood: Level; impact: Level; mitigation: string }
+export interface MvpRecommendation { id: string; recommendation: string; rationale: string; relatedIds: string[] }
 
 export interface PrdContent {
-  overview: {
-    productName: string;
-    summary: string;
-    problemStatement: string;
-    targetAudience: string[];
-    goals: string[];
-    assumptions: Statement[];
-  };
+  productName: string;
+  executiveSummary: string;
+  productVision: string;
+  problemStatement: string;
+  goals: Goal[];
+  targetAudience: string[];
+  personas: Persona[];
+  scope: { summary: string; inScope: ScopeItem[]; outOfScope: OutOfScopeItem[] };
+  userJourneys: UserJourney[];
   functionalRequirements: FunctionalRequirement[];
   nonFunctionalRequirements: NonFunctionalRequirement[];
   epics: Epic[];
   userStories: UserStory[];
-  constraintsAndAssumptions: {
-    technicalAssumptions: Statement[];
-    productAssumptions: Statement[];
-    limitations: string[];
-    openQuestions: string[];
-  };
+  businessRules: BusinessRule[];
+  technicalConstraints: TechnicalConstraint[];
+  externalDependencies: ExternalDependency[];
+  assumptions: Assumption[];
+  clarificationQuestions: ClarificationQuestion[];
+  risks: Risk[];
+  mvpRecommendations: { summary: string; recommendations: MvpRecommendation[] };
 }
+export type PrdSectionKey = keyof PrdContent;
+
+export type AssumptionStatus = 'pending' | 'confirmed' | 'rejected';
+export interface AssumptionReview { assumptionId: string; statement: string; status: AssumptionStatus; note: string; updatedAt: string }
+export interface QuestionAnswer {
+  questionId: string; question: string; answer: string; selectedOptions: string[];
+  status: 'answered' | 'incorporated'; incorporatedInVersion: number | null; updatedAt: string;
+}
+export interface ReviewSummary {
+  assumptions: { total: number; confirmed: number; rejected: number; pending: number };
+  questions: { total: number; required: number; answered: number; requiredAnswered: number };
+}
+
+export type RefinementStatus = 'generating' | 'ready' | 'failed' | 'accepted' | 'rejected' | 'superseded';
+export interface Refinement {
+  id: string;
+  kind: 'prompt' | 'clarifications';
+  prompt: string;
+  baseVersion: number;
+  status: RefinementStatus;
+  summary: string;
+  changes: { section: PrdSectionKey; description: string }[];
+  changedSections: PrdSectionKey[];
+  warnings: string[];
+  error: string | null;
+  resultVersion: number | null;
+  rejectionReason: string;
+  createdBy: string;
+  createdAt: string;
+  decidedAt: string | null;
+  aiModel: string | null;
+}
+
+export type ChangeKind = 'added' | 'removed' | 'modified';
+export interface ItemChange { id: string; label: string; change: ChangeKind; fields?: string[]; before?: unknown; after?: unknown }
+export interface SectionDiff {
+  key: PrdSectionKey; title: string; changed: boolean; kind: 'text' | 'list';
+  before?: string; after?: string; items: ItemChange[]; counts: Record<ChangeKind, number>;
+}
+export interface PrdDiff { sections: SectionDiff[]; changedSections: PrdSectionKey[]; totals: Record<ChangeKind, number> }
+export interface RefinementDetail extends Refinement { proposedContent: PrdContent | null; diff: PrdDiff | null }
+
+export interface PrdSourceRef { documentId: string; name: string; format: string; charsUsed: number; truncated: boolean }
 
 export interface Prd {
   id: string | null;
@@ -136,16 +214,42 @@ export interface Prd {
   aiProvider: string | null;
   aiModel: string | null;
   updatedAt: string | null;
+  sources: PrdSourceRef[];
+  assumptionReviews: AssumptionReview[];
+  questionAnswers: QuestionAnswer[];
+  reviewSummary: ReviewSummary;
+  activeRefinement: Refinement | null;
 }
 
 export interface PrdVersionSummary {
   version: number;
-  source: 'generated' | 'edited';
+  source: 'generated' | 'edited' | 'refined' | 'restored';
   changeSummary: string;
+  changedSections: PrdSectionKey[];
+  restoredFrom: number | null;
+  refinement: { id: string; prompt: string; kind: string; summary: string } | null;
+  sources: { name: string; format: string }[];
   createdAt: string;
   createdBy: { id: string; name: string } | null;
   aiProvider: string | null;
   aiModel: string | null;
+}
+
+export type ExtractionStatus = 'ready' | 'empty' | 'needs_ocr' | 'failed';
+export interface ProjectDocument {
+  id: string;
+  projectId: string;
+  name: string;
+  format: 'pdf' | 'docx' | 'doc';
+  formatLabel: string;
+  size: number;
+  extractionStatus: ExtractionStatus;
+  extractionMessage: string | null;
+  textLength: number;
+  pageCount: number | null;
+  usableForGeneration: boolean;
+  uploadedBy: string;
+  createdAt: string;
 }
 
 export interface AIStatus { configured: boolean; provider: string | null; model: string | null }

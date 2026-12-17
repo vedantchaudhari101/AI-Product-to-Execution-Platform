@@ -4,6 +4,7 @@ import { requireOrgMembership, requirePermission } from '../../middleware/author
 import { validate } from '../../middleware/validate';
 import { idParamSchema } from '../../utils/objectId';
 import requirementsRouter from '../requirements/requirements.routes';
+import documentsRouter from '../documents/document.routes';
 import * as c from './project.controller';
 import { createProjectSchema, listProjectsQuerySchema, updateProjectSchema } from './project.validators';
 
@@ -18,7 +19,8 @@ router.get('/:id', requirePermission('project:read'), validate({ params: idParam
 router.patch('/:id', requirePermission('project:update'), validate({ params: idParamSchema, body: updateProjectSchema }), c.update);
 router.delete('/:id', requirePermission('project:delete'), validate({ params: idParamSchema }), c.remove);
 
-// Brief, PRD and requirements live under /api/projects/:id/...
+// Documents, brief, PRD and requirements live under /api/projects/:id/...
+router.use('/:id/documents', validate({ params: idParamSchema.passthrough() }), documentsRouter);
 router.use('/:id', requirementsRouter);
 
 export default router;

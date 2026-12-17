@@ -23,6 +23,22 @@ function useDebounced<T>(value: T, ms = 300) {
   return v;
 }
 
+/** Compact PRD review indicator: assumptions decided and questions answered. */
+export function ReviewProgress({ project }: { project: Project }) {
+  const r = project.prd.review;
+  if (!r || project.prd.approvalStatus === 'approved') return null;
+  const decided = r.assumptionsConfirmed + r.assumptionsRejected;
+  const total = r.assumptions + r.questions;
+  const done = decided + r.questionsAnswered;
+  const pct = total ? Math.round((done / total) * 100) : 100;
+  return (
+    <div className="max-w-44" title={`${decided}/${r.assumptions} assumptions reviewed · ${r.questionsAnswered}/${r.questions} questions answered`}>
+      <div className="h-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary/70" style={{ width: `${pct}%` }} /></div>
+      <div className="mt-1 text-[11px] text-muted-foreground">{pct}% reviewed</div>
+    </div>
+  );
+}
+
 function ProjectRow({ project, onEdit }: { project: Project; onEdit: (p: Project) => void }) {
   const can = useCan();
   const navigate = useNavigate();
@@ -42,7 +58,10 @@ function ProjectRow({ project, onEdit }: { project: Project; onEdit: (p: Project
         <p className="mt-0.5 truncate text-[13px] text-muted-foreground">{project.description || 'No description'}</p>
       </div>
       <div><ProjectStatusBadge status={project.status} /></div>
-      <div><PrdStatusBadge generation={project.prd.generationStatus} approval={project.prd.approvalStatus} /></div>
+      <div className="space-y-1.5">
+        <PrdStatusBadge generation={project.prd.generationStatus} approval={project.prd.approvalStatus} />
+        <ReviewProgress project={project} />
+      </div>
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-muted-foreground md:flex-col md:gap-1">
         <span className="inline-flex items-center gap-1.5"><CalendarDays className="size-3.5" />{formatDate(project.targetDeadline)}</span>
         <span className="inline-flex items-center gap-1.5"><Users className="size-3.5" />{project.teamSize ? `${project.teamSize} people` : '—'}</span>

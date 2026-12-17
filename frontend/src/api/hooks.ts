@@ -1,8 +1,9 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from '@/lib/api';
+import { api, uploadFile } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
 import type {
-  AIStatus, Brief, DashboardStats, Member, Organization, Paginated, Prd, PrdContent, PrdVersionSummary, Project, Role, User,
+  AIStatus, AssumptionStatus, Brief, DashboardStats, Member, Organization, Paginated, Prd, PrdContent, PrdDiff, PrdVersionSummary, Project,
+  ProjectDocument, Refinement, RefinementDetail, Role, User,
 } from './types';
 
 /* ---------- auth & session ---------- */
@@ -206,11 +207,17 @@ export function usePrd(projectId: string | undefined) {
         void qc.invalidateQueries({ queryKey: ['project'] });
         void qc.invalidateQueries({ queryKey: ['prd-versions'] });
       }
+      // When an AI refinement finishes, refresh the request list so its status updates.
+      if (prev?.activeRefinement?.status === 'generating' && prd.activeRefinement?.status !== 'generating') {
+        void qc.invalidateQueries({ queryKey: ['prd-refinements'] });
+        void qc.invalidateQueries({ queryKey: ['prd-refinement'] });
+      }
       return prd;
     },
     enabled: !!orgId && !!projectId,
-    // Poll while the LLM is working in the background.
-    refetchInterval: (q) => (q.state.data?.generationStatus === 'generating' ? 2500 : false),
+    // Poll while the LLM is working in the background (generation or refinement).
+    refetchInterval: (q) =>
+      q.state.data?.generationStatus === 'generating' || q.state.data?.activeRefinement?.status === 'generating' ? 2500 : false,
   });
 }
 
@@ -227,7 +234,7 @@ function usePrdMutation<V>(projectId: string, fn: (v: V) => Promise<Prd>) {
   });
 }
 export const useGeneratePrd = (projectId: string) =>
-  usePrdMutation<void>(projectId, () => api<Prd>(`/projects/${projectId}/generate-prd`, { method: 'POST' }));
+  usePrdMutation<{ instructions?: string } | void>(projectId, (body) => api<Prd>(`/projects/${projectId}/generate-prd`, { method: 'POST', body: body || {} }));
 export const useUpdatePrd = (projectId: string) =>
   usePrdMutation<{ content: PrdContent; baseVersion: number; changeSummary?: string }>(projectId, (body) =>
     api<Prd>(`/projects/${projectId}/prd`, { method: 'PATCH', body }),
@@ -252,6 +259,134 @@ export function usePrdVersion(projectId: string, version: number | null) {
     queryFn: () => api<PrdVersionSummary & { content: PrdContent }>(`/projects/${projectId}/prd/versions/${version}`),
     enabled: !!orgId && version !== null,
     staleTime: Infinity,
+  });
+}
+
+export const useRestoreVersion = (projectId: string) =>
+  usePrdMutation<number>(projectId, (version) => api<Prd>(`/projects/${projectId}/prd/versions/${version}/restore`, { method: 'POST' }));
+
+export function usePrdCompare(projectId: string, from: number | null, to: number | null) {
+  const orgId = useAuthStore((s) => s.activeOrgId);
+  return useQuery({
+    queryKey: ['prd-compare', orgId, projectId, from, to],
+    queryFn: () => api<{ from: number; to: number; diff: PrdDiff }>(`/projects/${projectId}/prd/compare`, { query: { from, to } }),
+    enabled: !!orgId && from !== null && to !== null && from !== to,
+    staleTime: Infinity,
+  });
+}
+
+/* ---------- AI refinement ---------- */
+
+export function useRefinements(projectId: string | undefined) {
+  const orgId = useAuthStore((s) => s.activeOrgId);
+  return useQuery({
+    queryKey: ['prd-refinements', orgId, projectId],
+    queryFn: () => api<Refinement[]>(`/projects/${projectId}/prd/refinements`),
+    enabled: !!orgId && !!projectId,
+    refetchInterval: (q) => (q.state.data?.some((r) => r.status === 'generating') ? 2500 : false),
+  });
+}
+
+/** A single proposal with its diff. Polls while the AI is still working, then refreshes the PRD. */
+export function useRefinement(projectId: string, refinementId: string | null) {
+  const orgId = useAuthStore((s) => s.activeOrgId);
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: ['prd-refinement', orgId, projectId, refinementId],
+    queryFn: async () => {
+      const r = await api<RefinementDetail>(`/projects/${projectId}/prd/refinements/${refinementId}`);
+      const prev = qc.getQueryData<RefinementDetail>(['prd-refinement', orgId, projectId, refinementId]);
+      if (prev?.status === 'generating' && r.status !== 'generating') {
+        void qc.invalidateQueries({ queryKey: ['prd', orgId, projectId] });
+        void qc.invalidateQueries({ queryKey: ['prd-refinements'] });
+      }
+      return r;
+    },
+    enabled: !!orgId && !!refinementId,
+    refetchInterval: (q) => (q.state.data?.status === 'generating' ? 2000 : false),
+  });
+}
+
+function useRefinementMutation<V, R>(projectId: string, fn: (v: V) => Promise<R>) {
+  const qc = useQueryClient();
+  const invalidate = useInvalidateProjects();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (data) => {
+      const orgId = useAuthStore.getState().activeOrgId;
+      if (data && typeof data === 'object' && 'currentVersion' in data) qc.setQueryData(['prd', orgId, projectId], data);
+      else void qc.invalidateQueries({ queryKey: ['prd', orgId, projectId] });
+      void qc.invalidateQueries({ queryKey: ['prd-refinements'] });
+      void qc.invalidateQueries({ queryKey: ['prd-refinement'] });
+      void qc.invalidateQueries({ queryKey: ['prd-versions'] });
+      invalidate();
+    },
+  });
+}
+export const useStartRefinement = (projectId: string) =>
+  useRefinementMutation<string, Refinement>(projectId, (prompt) => api<Refinement>(`/projects/${projectId}/prd/refinements`, { method: 'POST', body: { prompt } }));
+export const useAcceptRefinement = (projectId: string) =>
+  useRefinementMutation<string, Prd>(projectId, (id) => api<Prd>(`/projects/${projectId}/prd/refinements/${id}/accept`, { method: 'POST' }));
+export const useRejectRefinement = (projectId: string) =>
+  useRefinementMutation<{ id: string; reason?: string }, Refinement>(projectId, ({ id, reason }) =>
+    api<Refinement>(`/projects/${projectId}/prd/refinements/${id}/reject`, { method: 'POST', body: { reason: reason ?? '' } }),
+  );
+
+/* ---------- assumptions & clarification questions ---------- */
+
+export type AnswerInput = { questionId: string; answer?: string; selectedOptions?: string[] };
+
+export function useReviewAssumption(projectId: string) {
+  const qc = useQueryClient();
+  const invalidate = useInvalidateProjects();
+  return useMutation({
+    mutationFn: ({ id, status, note }: { id: string; status: AssumptionStatus; note?: string }) =>
+      api<Prd>(`/projects/${projectId}/prd/assumptions/${id}`, { method: 'PATCH', body: { status, ...(note !== undefined ? { note } : {}) } }),
+    onSuccess: (prd) => {
+      qc.setQueryData(['prd', useAuthStore.getState().activeOrgId, projectId], prd);
+      invalidate();
+    },
+  });
+}
+export function useSaveAnswers(projectId: string) {
+  const qc = useQueryClient();
+  const invalidate = useInvalidateProjects();
+  return useMutation({
+    mutationFn: (answers: AnswerInput[]) => api<Prd>(`/projects/${projectId}/prd/questions/answers`, { method: 'PUT', body: { answers } }),
+    onSuccess: (prd) => {
+      qc.setQueryData(['prd', useAuthStore.getState().activeOrgId, projectId], prd);
+      invalidate();
+    },
+  });
+}
+export const useSubmitAnswers = (projectId: string) =>
+  useRefinementMutation<AnswerInput[], Refinement>(projectId, (answers) =>
+    api<Refinement>(`/projects/${projectId}/prd/questions/submit`, { method: 'POST', body: { answers } }),
+  );
+
+/* ---------- requirement documents ---------- */
+
+export function useDocuments(projectId: string | undefined) {
+  const orgId = useAuthStore((s) => s.activeOrgId);
+  return useQuery({
+    queryKey: ['documents', orgId, projectId],
+    queryFn: () => api<ProjectDocument[]>(`/projects/${projectId}/documents`),
+    enabled: !!orgId && !!projectId,
+  });
+}
+export function useUploadDocument(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ file, onProgress, signal }: { file: File; onProgress?: (f: number) => void; signal?: AbortSignal }) =>
+      uploadFile<ProjectDocument>(`/projects/${projectId}/documents`, file, onProgress, signal),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['documents'] }),
+  });
+}
+export function useDeleteDocument(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api(`/projects/${projectId}/documents/${id}`, { method: 'DELETE' }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['documents'] }),
   });
 }
 

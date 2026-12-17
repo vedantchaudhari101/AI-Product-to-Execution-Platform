@@ -3,12 +3,13 @@ import { logger } from './config/logger';
 import { connectDatabase, disconnectDatabase } from './config/db';
 import { createApp } from './app';
 import { drainJobs } from './utils/jobs';
-import { recoverStaleGenerations } from './modules/requirements/prd.service';
+import { backfillContentIndexes, recoverStaleGenerations } from './modules/requirements/prd.service';
 import { getAIStatus } from './modules/ai/providerFactory';
 
 async function main() {
   await connectDatabase();
   await recoverStaleGenerations();
+  await backfillContentIndexes();
   const ai = getAIStatus();
   if (!ai.configured) logger.warn('LLM provider not configured: PRD generation will return 503 until GEMINI_API_KEY (or LLM_PROVIDER/LLM_API_KEY) is set');
   else logger.info({ provider: ai.provider, model: ai.model }, 'LLM provider configured');

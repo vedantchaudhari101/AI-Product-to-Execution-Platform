@@ -152,7 +152,7 @@ describe('PRD generation', () => {
     await drainJobs();
     const prd = await client.get(`/api/projects/${projectId}/prd`);
     expect(prd.body.data).toMatchObject({ generationStatus: 'failed', generationError: 'The AI response was not valid JSON', currentVersion: 1 });
-    expect(prd.body.data.content.overview.productName).toBe('FoodDash');
+    expect(prd.body.data.content.productName).toBe('FoodDash');
 
     // Regenerate successfully -> version 2.
     setLLMProviderOverride(new ScriptedProvider(() => structuredClone(validPrd)));
@@ -187,11 +187,11 @@ describe('PRD editing, versioning and approval', () => {
   it('saves edits as a new version and enforces optimistic concurrency', async () => {
     const { client, projectId } = await generated();
     const content = structuredClone(validPrd);
-    content.overview.summary = 'Edited summary';
+    content.executiveSummary = 'Edited summary';
     const edit = await client.patch(`/api/projects/${projectId}/prd`).send({ content, baseVersion: 1, changeSummary: 'Tweak summary' });
     expect(edit.status).toBe(200);
     expect(edit.body.data).toMatchObject({ currentVersion: 2 });
-    expect(edit.body.data.content.overview.summary).toBe('Edited summary');
+    expect(edit.body.data.content.executiveSummary).toBe('Edited summary');
 
     const stale = await client.patch(`/api/projects/${projectId}/prd`).send({ content, baseVersion: 1 });
     expect(stale.status).toBe(409);
@@ -203,7 +203,7 @@ describe('PRD editing, versioning and approval', () => {
     const versions = await client.get(`/api/projects/${projectId}/prd/versions`);
     expect(versions.body.data.map((v: { source: string }) => v.source)).toEqual(['edited', 'generated']);
     const v1 = await client.get(`/api/projects/${projectId}/prd/versions/1`);
-    expect(v1.body.data.content.overview.summary).toBe(validPrd.overview.summary);
+    expect(v1.body.data.content.executiveSummary).toBe(validPrd.executiveSummary);
   });
 
   it('approves the PRD, locks it, updates project and dashboard status', async () => {
