@@ -79,12 +79,67 @@ export const OutOfScopeItemSchema = z.object({
   ...sourced,
 });
 
+export const JOURNEY_SCENARIO_TYPES = ['alternative', 'failure'] as const;
+export const WORKFLOW_STEP_TYPES = ['start', 'action', 'decision', 'end'] as const;
+
+/** One step of a journey, from the persona's point of view. */
+export const JourneyStepSchema = z.object({
+  action: text(600),
+  /** What the product does in response. "" when nothing visible happens. */
+  systemResponse: optText(600),
+  /** A choice the persona makes at this step (a decision point). "" when there is none. */
+  decision: optText(400),
+});
+
+/** A branch off the happy path: an alternative route or a failure and how it is handled. */
+export const JourneyScenarioSchema = z.object({
+  type: z.enum(JOURNEY_SCENARIO_TYPES),
+  /** 1-based step number in `steps` where the branch starts. 0 when it applies to the whole journey. */
+  atStep: z.number().int().min(0).max(50),
+  trigger: text(500),
+  handling: text(1000),
+});
+
 export const UserJourneySchema = z.object({
   id: id('UJ', 'UJ-01'),
   title: text(200),
   personaId: optText(20),
-  steps: z.array(text(600)).min(1).max(20),
+  goal: optText(600),
+  trigger: optText(500),
+  steps: z.array(JourneyStepSchema).min(1).max(20),
   outcome: text(800),
+  scenarios: z.array(JourneyScenarioSchema).max(12),
+  relatedRequirementIds: z.array(z.string().max(20)).max(30),
+  ...sourced,
+});
+
+/** A node in a workflow. Steps are linked by `next`; decisions have one link per outcome. */
+export const WorkflowStepSchema = z.object({
+  id: z.string().regex(/^S\d{1,3}$/, 'Workflow step IDs look like S1'),
+  type: z.enum(WORKFLOW_STEP_TYPES),
+  label: text(300),
+  /** Who performs the step (a persona, a role or "System"). */
+  actor: optText(120),
+  next: z
+    .array(
+      z.object({
+        to: z.string().max(10),
+        /** Branch label for decisions, e.g. "Payment approved". "" for a plain sequence. */
+        condition: optText(200),
+      }),
+    )
+    .max(6),
+});
+
+export const WorkflowSchema = z.object({
+  id: id('WF', 'WF-01'),
+  name: text(200),
+  description: text(1500),
+  trigger: optText(500),
+  actors: z.array(text(120)).max(10),
+  steps: z.array(WorkflowStepSchema).min(2).max(30),
+  relatedJourneyIds: z.array(z.string().max(20)).max(20),
+  ...sourced,
 });
 
 export const FunctionalRequirementSchema = z.object({
@@ -199,6 +254,7 @@ export const PrdShape = {
     outOfScope: z.array(OutOfScopeItemSchema).max(40),
   }),
   userJourneys: z.array(UserJourneySchema).max(20),
+  workflows: z.array(WorkflowSchema).max(20),
   functionalRequirements: z.array(FunctionalRequirementSchema).min(1).max(120),
   nonFunctionalRequirements: z.array(NonFunctionalRequirementSchema).min(1).max(60),
   epics: z.array(EpicSchema).min(1).max(30),
@@ -228,7 +284,8 @@ export const SECTION_TITLES: Record<PrdSectionKey, string> = {
   targetAudience: 'Target audience',
   personas: 'User personas',
   scope: 'Product scope',
-  userJourneys: 'User journeys and workflows',
+  userJourneys: 'User journeys',
+  workflows: 'Workflows and decision points',
   functionalRequirements: 'Functional requirements',
   nonFunctionalRequirements: 'Non-functional requirements',
   epics: 'Epics',
@@ -249,6 +306,7 @@ export function idLists(prd: PrdContent): [string, { id: string }[]][] {
     ['personas', prd.personas],
     ['scope.inScope', prd.scope.inScope],
     ['userJourneys', prd.userJourneys],
+    ['workflows', prd.workflows],
     ['functionalRequirements', prd.functionalRequirements],
     ['nonFunctionalRequirements', prd.nonFunctionalRequirements],
     ['epics', prd.epics],
@@ -280,6 +338,18 @@ export const PrdContentSchema = PrdObjectSchema.superRefine((prd, ctx) => {
       ctx.addIssue({ code: 'custom', path: ['userStories', i, 'epicId'], message: `Story ${s.id} references unknown epic ${s.epicId}` });
     }
   });
+  prd.workflows.forEach((wf, w) => {
+    const stepIds = new Set<string>();
+    wf.steps.forEach((step, i) => {
+      if (stepIds.has(step.id)) ctx.addIssue({ code: 'custom', path: ['workflows', w, 'steps', i, 'id'], message: `Duplicate step ${step.id} in ${wf.id}` });
+      stepIds.add(step.id);
+    });
+    wf.steps.forEach((step, i) =>
+      step.next.forEach((n, j) => {
+        if (!stepIds.has(n.to)) ctx.addIssue({ code: 'custom', path: ['workflows', w, 'steps', i, 'next', j, 'to'], message: `${wf.id} step ${step.id} links to unknown step ${n.to}` });
+      }),
+    );
+  });
   prd.clarificationQuestions.forEach((q, i) => {
     if (q.type !== 'free_text' && q.options.length < 2) {
       ctx.addIssue({ code: 'custom', path: ['clarificationQuestions', i, 'options'], message: `Question ${q.id} is ${q.type} but has fewer than 2 options` });
@@ -290,6 +360,8 @@ export const PrdContentSchema = PrdObjectSchema.superRefine((prd, ctx) => {
 export type PrdContent = z.infer<typeof PrdObjectSchema>;
 export type ClarificationQuestion = z.infer<typeof ClarificationQuestionSchema>;
 export type Assumption = z.infer<typeof AssumptionSchema>;
+export type UserJourney = z.infer<typeof UserJourneySchema>;
+export type Workflow = z.infer<typeof WorkflowSchema>;
 
 /**
  * Repairs harmless model slips before validation so a good PRD is not thrown away for them:
@@ -306,6 +378,18 @@ export function normalizePrd(raw: unknown): unknown {
       if (fr && Array.isArray(fr.relatedStoryIds)) fr.relatedStoryIds = (fr.relatedStoryIds as unknown[]).filter((x) => typeof x === 'string' && storyIds.has(x));
     }
   }
+  if (Array.isArray(prd.userJourneys)) prd.userJourneys = (prd.userJourneys as unknown[]).map(normalizeJourney);
+  if (!('workflows' in prd)) prd.workflows = [];
+  if (Array.isArray(prd.workflows)) {
+    for (const wf of prd.workflows as Record<string, unknown>[]) {
+      if (!wf || !Array.isArray(wf.steps)) continue;
+      const steps = wf.steps as Record<string, unknown>[];
+      const ids = new Set(steps.map((st) => st?.id).filter((x): x is string => typeof x === 'string'));
+      for (const st of steps) {
+        if (st && Array.isArray(st.next)) st.next = (st.next as { to?: unknown }[]).filter((n) => n && typeof n.to === 'string' && ids.has(n.to));
+      }
+    }
+  }
   if (Array.isArray(prd.clarificationQuestions)) {
     for (const q of prd.clarificationQuestions as Record<string, unknown>[]) {
       if (!q) continue;
@@ -318,6 +402,43 @@ export function normalizePrd(raw: unknown): unknown {
     }
   }
   return prd;
+}
+
+const LEGACY_JOURNEY = 'Carried over from the earlier journey format';
+
+/**
+ * Journeys written before structured steps existed had `steps: string[]` and no goal, scenarios or
+ * source. They are converted without inventing content: missing fields stay empty.
+ */
+export function normalizeJourney(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object') return raw;
+  const j = raw as Record<string, unknown>;
+  const legacy = Array.isArray(j.steps) && j.steps.some((s) => typeof s === 'string');
+  const steps = Array.isArray(j.steps)
+    ? j.steps.map((s) => (typeof s === 'string' ? { action: s, systemResponse: '', decision: '' } : s))
+    : j.steps;
+  return {
+    ...j,
+    goal: j.goal ?? '',
+    trigger: j.trigger ?? '',
+    steps,
+    scenarios: Array.isArray(j.scenarios) ? j.scenarios : [],
+    relatedRequirementIds: Array.isArray(j.relatedRequirementIds) ? j.relatedRequirementIds : [],
+    source: j.source ?? 'ai_assumption',
+    sourceRef: j.sourceRef ?? (legacy ? LEGACY_JOURNEY : ''),
+  };
+}
+
+/**
+ * Sections every newly generated PRD must contain. The Zod schema allows them to be empty (older and
+ * upgraded PRDs may not have them), but a fresh generation without them is incomplete.
+ */
+export function missingGeneratedSections(prd: PrdContent): string[] {
+  const missing: string[] = [];
+  if (!prd.personas.length) missing.push('personas');
+  if (!prd.userJourneys.length) missing.push('userJourneys');
+  if (!prd.workflows.length) missing.push('workflows');
+  return missing;
 }
 
 /** Converts Zod issues to short, human-readable strings for storage and display. */
@@ -358,6 +479,8 @@ export function prdCounts(prd: PrdContent) {
     epics: prd.epics.length,
     assumptions: prd.assumptions.length,
     questions: prd.clarificationQuestions.length,
+    userJourneys: prd.userJourneys.length,
+    workflows: prd.workflows.length,
     requiredQuestions: prd.clarificationQuestions.filter((q) => q.required).length,
   };
 }

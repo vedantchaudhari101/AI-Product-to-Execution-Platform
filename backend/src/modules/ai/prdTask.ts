@@ -1,5 +1,5 @@
 import { LLMError, type LLMProvider } from './provider';
-import { formatIssues, normalizePrd, prdJsonSchema, PrdContentSchema, type PrdContent } from './prd.schema';
+import { formatIssues, missingGeneratedSections, normalizePrd, prdJsonSchema, PrdContentSchema, SECTION_TITLES, type PrdContent, type PrdSectionKey } from './prd.schema';
 
 /**
  * The PRD generation task, independent of which LLM runs it. Kept separate from providerFactory so
@@ -25,10 +25,15 @@ export interface SourceDocument {
   text: string;
 }
 
+/** Real checkpoints of a generation run, reported so the UI can show honest stage-based progress. */
+export type GenerationStage = 'drafting' | 'validating';
+
 export interface GenerationExtras {
   documents?: SourceDocument[];
   /** Extra one-off instructions for this generation (e.g. "focus on the web app first"). */
   instructions?: string;
+  /** Called when the run reaches a new stage. Errors thrown here are ignored. */
+  onStage?: (stage: GenerationStage) => void | Promise<void>;
 }
 
 /** Prompt budget for document text. Gemini has a large context, but cost and latency still matter. */
@@ -54,11 +59,15 @@ Honesty rules:
 - Non-functional targets (latency, uptime, scale) that the inputs do not give must be written qualitatively or marked isAssumption: true with "target to be confirmed".
 
 Structure and IDs:
-- Goals G-01..; personas PER-01..; in-scope features SC-01..; user journeys UJ-01..; functional requirements FR-001..; non-functional NFR-001..; epics EP-01..; user stories US-001..; business rules BR-01..; technical constraints TC-01..; dependencies DEP-01..; assumptions A-01..; clarification questions Q-01..; risks R-01..; MVP recommendations MVP-01...
+- Goals G-01..; personas PER-01..; in-scope features SC-01..; user journeys UJ-01..; workflows WF-01.. (steps S1..); functional requirements FR-001..; non-functional NFR-001..; epics EP-01..; user stories US-001..; business rules BR-01..; technical constraints TC-01..; dependencies DEP-01..; assumptions A-01..; clarification questions Q-01..; risks R-01..; MVP recommendations MVP-01...
 - Every functional requirement has a module/feature name, 2-6 testable acceptance criteria and, where applicable, relatedStoryIds pointing at existing user stories.
 - Every user story belongs to an existing epic (epicId), uses the form "As a <persona>, I want <capability>, so that <benefit>.", and has 2-6 testable acceptance criteria (Given/When/Then is welcome).
 - Priorities use MoSCoW (must, should, could, wont). Size the "must" set to the stated deadline and team size, and explain the cut in mvpRecommendations.
-- User journeys list concrete steps from the persona's point of view and reference a persona id when one fits.
+- Personas, user journeys and workflows are mandatory and must be derived from the inputs (never generic placeholders):
+  - personas: 2-5 distinct users or roles the product serves (end users, admins, operators, partners) with concrete goals and pain points.
+  - userJourneys: 3-8 journeys covering the most important things personas do end to end. Each has the personaId it belongs to, the persona's goal, what triggers it, 4-12 ordered steps (action = what the persona does; systemResponse = what the product does; decision = the choice the persona makes at that step, "" if none), the outcome, and relatedRequirementIds listing the FR ids it exercises.
+  - Each journey lists scenarios that branch off the happy path: "alternative" routes (a different valid path) and "failure" cases (errors, rejections, timeouts, missing data, permissions) with how the product handles them. atStep is the 1-based step where it branches (0 = anywhere). Aim for 1-4 per journey, including at least one failure where one is realistic.
+  - workflows: 2-6 operational or system workflows (e.g. order fulfilment, approval, onboarding, payment, moderation) modelled as a small flow graph. Step ids S1, S2, ... in order; type is start (exactly one), action, decision or end (at least one). Every non-end step lists next links by step id; a decision has 2-4 next links, each with a condition label naming the outcome (e.g. "Approved", "Rejected"). Include failure and exception branches. actor names who performs the step (a persona name, role or "System"). relatedJourneyIds links the journeys it supports.
 - Clarification questions: ask only what genuinely blocks or changes the plan. Use "single_choice" or "multiple_choice" with 2-6 concrete options when the answer is one of a few known choices; otherwise "free_text" with options []. Mark a question required when the PRD cannot be finalised without it. relatedSection names the PRD section it affects.
 - Risks have likelihood and impact (low, medium, high) and a concrete mitigation.
 
@@ -134,6 +143,28 @@ export function parsePrd(data: unknown): PrdContent {
 }
 
 /**
+ * A first generation must contain personas, journeys and workflows (refinements and older PRDs may
+ * not). Rejecting an incomplete response keeps half-built PRDs out of the version history.
+ */
+export function parseGeneratedPrd(data: unknown): PrdContent {
+  const content = parsePrd(data);
+  const missing = missingGeneratedSections(content);
+  if (missing.length) {
+    const names = missing.map((k) => SECTION_TITLES[k as PrdSectionKey].toLowerCase()).join(', ');
+    throw new LLMError('INVALID_OUTPUT', `The AI response was incomplete: it had no ${names}. Please try again.`);
+  }
+  return content;
+}
+
+const reportStage = async (extras: GenerationExtras, stage: GenerationStage) => {
+  try {
+    await extras.onStage?.(stage);
+  } catch {
+    // Progress reporting must never break a generation.
+  }
+};
+
+/**
  * Runs PRD generation on the given provider and returns a PRD that has passed Zod validation.
  * The model never writes to the database: the caller persists only what this returns.
  */
@@ -142,11 +173,13 @@ export async function runPrdGeneration(
   brief: BriefInput,
   extras: GenerationExtras = {},
 ): Promise<{ content: PrdContent; provider: string; model: string }> {
+  await reportStage(extras, 'drafting');
   const result = await provider.generateStructured({
     system: PRD_SYSTEM_PROMPT,
     prompt: buildPrdPrompt(brief, extras),
     schema: prdJsonSchema(),
     schemaName: 'ProductRequirementsDocument',
   });
-  return { content: parsePrd(result.data), provider: result.provider, model: result.model };
+  await reportStage(extras, 'validating');
+  return { content: parseGeneratedPrd(result.data), provider: result.provider, model: result.model };
 }

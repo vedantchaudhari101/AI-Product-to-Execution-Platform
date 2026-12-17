@@ -5,6 +5,9 @@ export const APPROVAL_STATUSES = ['draft', 'approved'] as const;
 export const ASSUMPTION_STATUSES = ['pending', 'confirmed', 'rejected'] as const;
 export const ANSWER_STATUSES = ['answered', 'incorporated'] as const;
 export type GenerationStatus = (typeof GENERATION_STATUSES)[number];
+/** preparing: inputs packaged; drafting: waiting on the AI; validating: checking its output; saving: writing the version. */
+export const GENERATION_STAGES = ['preparing', 'drafting', 'validating', 'saving'] as const;
+export type GenerationStage = (typeof GENERATION_STAGES)[number];
 export type ApprovalStatus = (typeof APPROVAL_STATUSES)[number];
 export type AssumptionStatus = (typeof ASSUMPTION_STATUSES)[number];
 
@@ -65,6 +68,8 @@ const prdSchema = new Schema(
     generationStatus: { type: String, enum: GENERATION_STATUSES, default: 'not_started' },
     generationError: { type: String, default: null },
     generationStartedAt: { type: Date, default: null },
+    /** Real checkpoint of a running generation (see GENERATION_STAGES); null when idle. */
+    generationStage: { type: String, enum: [...GENERATION_STAGES, null], default: null },
     lastGeneratedAt: { type: Date, default: null },
     approvalStatus: { type: String, enum: APPROVAL_STATUSES, default: 'draft' },
     approvedBy: { type: Types.ObjectId, ref: 'User', default: null },

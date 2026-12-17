@@ -2,7 +2,8 @@ import { normalizePrd, PrdContentSchema, prdJsonSchema, SECTION_KEYS } from '../
 import { isV1, upgradePrdContent } from '../src/modules/ai/prd.legacy';
 import { diffPrd, removedIds } from '../src/modules/ai/prdDiff';
 import { applyRefinement, buildRefinePrompt, refinementJsonSchema } from '../src/modules/ai/prdRefinement';
-import { buildPrdPrompt, budgetDocuments, MAX_CHARS_PER_DOCUMENT, PRD_SYSTEM_PROMPT } from '../src/modules/ai/prdTask';
+import { buildPrdPrompt, budgetDocuments, MAX_CHARS_PER_DOCUMENT, PRD_SYSTEM_PROMPT, parseGeneratedPrd, runPrdGeneration } from '../src/modules/ai/prdTask';
+import type { LLMProvider } from '../src/modules/ai/provider';
 import { addRefundsRefinement, legacyPrd, refinementResponse, validPrd } from './fixtures';
 
 const briefInput = {
@@ -19,9 +20,9 @@ const briefInput = {
 };
 
 describe('detailed PRD schema (v2)', () => {
-  it('accepts a complete PRD with all 20 sections', () => {
+  it('accepts a complete PRD with all 21 sections', () => {
     expect(PrdContentSchema.safeParse(validPrd).success).toBe(true);
-    for (const key of ['executiveSummary', 'productVision', 'personas', 'scope', 'userJourneys', 'businessRules', 'technicalConstraints', 'externalDependencies', 'assumptions', 'clarificationQuestions', 'risks', 'mvpRecommendations']) {
+    for (const key of ['executiveSummary', 'productVision', 'personas', 'scope', 'userJourneys', 'workflows', 'businessRules', 'technicalConstraints', 'externalDependencies', 'assumptions', 'clarificationQuestions', 'risks', 'mvpRecommendations']) {
       expect(SECTION_KEYS).toContain(key);
     }
   });
@@ -93,7 +94,73 @@ describe('detailed PRD schema (v2)', () => {
     expect(v2.clarificationQuestions[0]).toMatchObject({ id: 'Q-01', type: 'free_text', question: 'Which payment provider is preferred?' });
     expect(v2.scope.outOfScope[0].feature).toBe('No native mobile apps in v1');
     expect(v2.personas).toEqual([]);
-    expect(upgradePrdContent(validPrd)).toBe(validPrd);
+    expect(upgradePrdContent(validPrd)).toEqual(validPrd);
+    expect(v2.workflows).toEqual([]);
+  });
+});
+
+describe('user journeys and workflows', () => {
+  it('rejects workflow links to steps that do not exist and duplicate step ids', () => {
+    const bad = structuredClone(validPrd);
+    bad.workflows[0].steps[1].next[0].to = 'S9';
+    bad.workflows[0].steps[3].id = 'S3';
+    const r = PrdContentSchema.safeParse(bad);
+    expect(r.success).toBe(false);
+    const messages = r.error!.issues.map((i) => i.message).join(' | ');
+    expect(messages).toMatch(/unknown step S9/);
+    expect(messages).toMatch(/Duplicate step S3/);
+  });
+
+  it('drops dangling workflow links in model output instead of failing the whole PRD', () => {
+    const raw = structuredClone(validPrd) as unknown as { workflows: { steps: { next: { to: string }[] }[] }[] };
+    raw.workflows[0].steps[0].next.push({ to: 'S42', condition: '' } as never);
+    const parsed = PrdContentSchema.safeParse(normalizePrd(raw));
+    expect(parsed.success).toBe(true);
+    expect(parsed.data!.workflows[0].steps[0].next.map((n) => n.to)).toEqual(['S2']);
+  });
+
+  it('upgrades early v2 journeys with string steps and no workflows, without inventing content', () => {
+    const early = structuredClone(validPrd) as unknown as Record<string, unknown>;
+    early.userJourneys = [{ id: 'UJ-01', title: 'Order', personaId: 'PER-01', steps: ['Browse', 'Pay'], outcome: 'Placed' }];
+    delete early.workflows;
+    const up = upgradePrdContent(early)!;
+    expect(PrdContentSchema.safeParse(up).success).toBe(true);
+    expect(up.workflows).toEqual([]);
+    expect(up.userJourneys[0]).toMatchObject({
+      goal: '',
+      steps: [{ action: 'Browse', systemResponse: '', decision: '' }, { action: 'Pay', systemResponse: '', decision: '' }],
+      scenarios: [],
+      source: 'ai_assumption',
+    });
+  });
+
+  it('requires personas, journeys and workflows in a fresh generation', () => {
+    expect(parseGeneratedPrd(structuredClone(validPrd)).workflows).toHaveLength(1);
+    const noFlows = { ...structuredClone(validPrd), workflows: [], userJourneys: [] };
+    expect(() => parseGeneratedPrd(noFlows)).toThrow(/no user journeys, workflows and decision points/);
+  });
+
+  it('asks the model for personas, journeys with failure scenarios, and workflows with decisions', () => {
+    expect(PRD_SYSTEM_PROMPT).toMatch(/workflows/);
+    expect(PRD_SYSTEM_PROMPT).toMatch(/"failure"/);
+    expect(PRD_SYSTEM_PROMPT).toMatch(/decision/);
+    const schema = JSON.stringify(prdJsonSchema());
+    expect(schema).toContain('"scenarios"');
+    expect(schema).toContain('"workflows"');
+  });
+
+  it('reports real generation stages in order', async () => {
+    const stages: string[] = [];
+    const provider: LLMProvider = {
+      name: 'test',
+      model: 'test',
+      generateStructured: async () => {
+        stages.push('model-called');
+        return { data: structuredClone(validPrd), provider: 'test', model: 'test' };
+      },
+    } as unknown as LLMProvider;
+    await runPrdGeneration(provider, briefInput, { onStage: (s) => void stages.push(s) });
+    expect(stages).toEqual(['drafting', 'model-called', 'validating']);
   });
 });
 
