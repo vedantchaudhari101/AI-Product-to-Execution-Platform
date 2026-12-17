@@ -29,6 +29,13 @@ const EnvSchema = z.object({
   GEMINI_MODEL: z.string().optional().default(''),
   // Gemini thinking tokens count toward this limit, so it is higher than LLM_MAX_TOKENS.
   GEMINI_MAX_OUTPUT_TOKENS: z.coerce.number().int().positive().default(65536),
+  // Reliability (see gemini.service.ts). LLM_TIMEOUT_MS is the deadline for one attempt.
+  GEMINI_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(4),
+  GEMINI_STREAM_IDLE_TIMEOUT_MS: z.coerce.number().int().positive().default(120000),
+  // All attempts and backoff waits together. Defaults to 2 x LLM_TIMEOUT_MS.
+  GEMINI_TOTAL_TIMEOUT_MS: z.coerce.number().int().positive().optional(),
+  GEMINI_RETRY_BASE_DELAY_MS: z.coerce.number().int().positive().default(2000),
+  GEMINI_RETRY_MAX_DELAY_MS: z.coerce.number().int().positive().default(30000),
 
   // Uploaded requirement documents. Stored outside any web root under random names; never served.
   UPLOAD_DIR: z.string().default('uploads'),
@@ -51,6 +58,7 @@ const data = { ...parsed.data, GEMINI_API_KEY: parsed.data.GEMINI_API_KEY === GE
 export const env = {
   ...data,
   LLM_PROVIDER: data.LLM_PROVIDER ?? (data.GEMINI_API_KEY ? 'gemini' : 'none'),
+  GEMINI_TOTAL_TIMEOUT_MS: data.GEMINI_TOTAL_TIMEOUT_MS ?? data.LLM_TIMEOUT_MS * 2,
 };
 export const isProd = env.NODE_ENV === 'production';
 export const isTest = env.NODE_ENV === 'test';
