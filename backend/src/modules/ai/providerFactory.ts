@@ -40,6 +40,11 @@ export function getLLMProvider(): LLMProvider {
         model: geminiModel(),
         timeoutMs: env.LLM_TIMEOUT_MS,
         maxOutputTokens: env.GEMINI_MAX_OUTPUT_TOKENS,
+        attempts: env.GEMINI_MAX_ATTEMPTS,
+        idleTimeoutMs: env.GEMINI_STREAM_IDLE_TIMEOUT_MS,
+        totalTimeoutMs: env.GEMINI_TOTAL_TIMEOUT_MS,
+        retryBaseDelayMs: env.GEMINI_RETRY_BASE_DELAY_MS,
+        retryMaxDelayMs: env.GEMINI_RETRY_MAX_DELAY_MS,
         baseUrl: env.LLM_BASE_URL || undefined,
       });
     case 'anthropic':

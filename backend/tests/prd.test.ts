@@ -2,8 +2,9 @@ import { addMember, as, createOrg, registerUser, resetDb, setupDb, teardownDb } 
 import { drainJobs } from '../src/utils/jobs';
 import { setLLMProviderOverride } from '../src/modules/ai/providerFactory';
 import { PrdContentSchema, prdJsonSchema } from '../src/modules/ai/prd.schema';
-import { parseJsonText } from '../src/modules/ai/provider';
+import { LLMError, parseJsonText } from '../src/modules/ai/provider';
 import { ScriptedProvider, failingProvider, validPrd } from './fixtures';
+import { PrdModel, PrdVersionModel } from '../src/modules/requirements/prd.model';
 
 beforeAll(setupDb);
 afterEach(async () => {
@@ -171,6 +172,56 @@ describe('PRD generation', () => {
     expect((await client.post(`/api/projects/${projectId}/generate-prd`)).status).toBe(409);
     release();
     await drainJobs();
+  });
+});
+
+describe('PRD generation runs', () => {
+  it('discards a superseded run so a slow or retried call cannot add a duplicate version', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    setLLMProviderOverride(new ScriptedProvider(async () => (await gate, structuredClone(validPrd))));
+    const { client, projectId } = await setupProject();
+    await client.put(`/api/projects/${projectId}/brief`).send(brief);
+    await client.post(`/api/projects/${projectId}/brief/submit`);
+
+    // The first run is still waiting on the model. Age it past the stale window, as if it hung.
+    await PrdModel.updateOne({ project: projectId }, { $set: { generationStartedAt: new Date(Date.now() - 24 * 3600_000) } });
+    setLLMProviderOverride(new ScriptedProvider(() => structuredClone(validPrd)));
+    expect((await client.post(`/api/projects/${projectId}/generate-prd`)).status).toBe(202);
+    // Let the second run finish first, then let the first one come back late.
+    await new Promise((r) => setTimeout(r, 200));
+    release();
+    await drainJobs();
+
+    const prd = await client.get(`/api/projects/${projectId}/prd`);
+    expect(prd.body.data).toMatchObject({ generationStatus: 'completed', currentVersion: 1 });
+    expect(await PrdVersionModel.countDocuments({ project: projectId })).toBe(1);
+  });
+
+  it('a late failure from a superseded run does not overwrite the newer run', async () => {
+    let fail!: () => void;
+    const gate = new Promise<void>((r) => (fail = r));
+    setLLMProviderOverride(
+      new ScriptedProvider(async () => {
+        await gate;
+        throw new LLMError('NETWORK_ERROR', 'Could not connect to Gemini');
+      }),
+    );
+    const { client, projectId } = await setupProject();
+    await client.put(`/api/projects/${projectId}/brief`).send(brief);
+    await client.post(`/api/projects/${projectId}/brief/submit`);
+    await PrdModel.updateOne({ project: projectId }, { $set: { generationStartedAt: new Date(Date.now() - 24 * 3600_000) } });
+
+    let release!: () => void;
+    const second = new Promise<void>((r) => (release = r));
+    setLLMProviderOverride(new ScriptedProvider(async () => (await second, structuredClone(validPrd))));
+    expect((await client.post(`/api/projects/${projectId}/generate-prd`)).status).toBe(202);
+    fail();
+    await new Promise((r) => setTimeout(r, 200));
+    expect((await client.get(`/api/projects/${projectId}/prd`)).body.data.generationStatus).toBe('generating');
+    release();
+    await drainJobs();
+    expect((await client.get(`/api/projects/${projectId}/prd`)).body.data).toMatchObject({ generationStatus: 'completed', currentVersion: 1 });
   });
 });
 

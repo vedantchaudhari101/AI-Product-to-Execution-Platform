@@ -24,14 +24,60 @@ export interface LLMProvider {
   generateStructured(req: StructuredGenerationRequest): Promise<StructuredGenerationResult>;
 }
 
+export type LLMErrorCode =
+  | 'NOT_CONFIGURED'
+  | 'API_ERROR'
+  | 'AUTH_ERROR'
+  | 'BAD_REQUEST'
+  | 'RATE_LIMITED'
+  | 'QUOTA_EXHAUSTED'
+  | 'UNAVAILABLE'
+  | 'NETWORK_ERROR'
+  | 'TIMEOUT'
+  | 'REFUSED'
+  | 'TRUNCATED'
+  | 'MALFORMED_JSON'
+  | 'INVALID_OUTPUT';
+
+export interface LLMErrorOptions {
+  /** True only for transient failures where the same request may succeed if repeated. */
+  retryable?: boolean;
+  /** Server-suggested wait before retrying (Retry-After / RetryInfo). */
+  retryAfterMs?: number;
+  /** Upstream HTTP status, when there was one. */
+  status?: number;
+  /** Diagnostic detail for logs only (e.g. ECONNRESET). Never shown to users. */
+  detail?: string;
+  cause?: unknown;
+}
+
 /** Errors from providers carry a stable code so failures can be stored and shown to users. */
 export class LLMError extends Error {
+  readonly retryable: boolean;
+  readonly retryAfterMs?: number;
+  readonly status?: number;
+  readonly detail?: string;
+  /** How many attempts were made before giving up (set by withRetry). */
+  attempts = 1;
+
   constructor(
-    public readonly code: 'NOT_CONFIGURED' | 'API_ERROR' | 'TIMEOUT' | 'REFUSED' | 'TRUNCATED' | 'MALFORMED_JSON' | 'INVALID_OUTPUT',
+    public readonly code: LLMErrorCode,
     message: string,
+    opts: LLMErrorOptions = {},
   ) {
-    super(message);
+    super(message, opts.cause !== undefined ? { cause: opts.cause } : undefined);
     this.name = 'LLMError';
+    this.retryable = opts.retryable ?? false;
+    this.retryAfterMs = opts.retryAfterMs;
+    this.status = opts.status;
+    this.detail = opts.detail;
+  }
+
+  /** Records the attempt count and, after retries, tells the user they already happened. */
+  withAttempts(attempts: number): this {
+    this.attempts = attempts;
+    if (attempts > 1) this.message = `${this.message} (gave up after ${attempts} attempts)`;
+    return this;
   }
 }
 
