@@ -41,6 +41,7 @@ export function getLLMProvider(): LLMProvider {
         timeoutMs: env.LLM_TIMEOUT_MS,
         maxOutputTokens: env.GEMINI_MAX_OUTPUT_TOKENS,
         attempts: env.GEMINI_MAX_ATTEMPTS,
+        fallbackModels: env.GEMINI_FALLBACK_MODELS.split(','),
         idleTimeoutMs: env.GEMINI_STREAM_IDLE_TIMEOUT_MS,
         totalTimeoutMs: env.GEMINI_TOTAL_TIMEOUT_MS,
         retryBaseDelayMs: env.GEMINI_RETRY_BASE_DELAY_MS,

@@ -28,8 +28,21 @@ export interface GeminiServiceOptions {
   retryBaseDelayMs?: number;
   /** Longest single backoff, and the longest server retry hint we will wait for. Default 30 s. */
   retryMaxDelayMs?: number;
+  /**
+   * Models to switch to, in order, when the current one is overloaded (5xx) or out of quota / rate
+   * limited. Overload on one Gemini model is often sustained, so moving on works better than waiting.
+   */
+  fallbackModels?: string[];
   /** Test seams for the retry loop (sleep, random, now). */
   retryHooks?: RetryHooks;
+}
+
+/**
+ * Errors that are about this model (capacity, quota, not available to this key) rather than the
+ * request: another model may well succeed. Invalid keys and bad requests would fail on every model, so they never switch.
+ */
+function shouldSwitchModel(e: LLMError): boolean {
+  return e.code === 'UNAVAILABLE' || e.code === 'QUOTA_EXHAUSTED' || e.code === 'RATE_LIMITED' || (e.code === 'BAD_REQUEST' && e.status === 404);
 }
 
 /** Finish reasons that mean Gemini withheld the output for policy reasons. */
@@ -64,6 +77,8 @@ const BLOCKED_FINISH_REASONS = new Set<string>([
 export class GeminiService implements LLMProvider {
   readonly name = 'gemini';
   readonly model: string;
+  /** Primary model first, then fallbacks. */
+  readonly models: string[];
   private readonly client: GoogleGenAI;
   private readonly policy: RetryPolicy;
   private readonly idleTimeoutMs: number;
@@ -71,6 +86,7 @@ export class GeminiService implements LLMProvider {
   constructor(private readonly opts: GeminiServiceOptions) {
     if (!opts.apiKey) throw new LLMError('NOT_CONFIGURED', 'GEMINI_API_KEY is not set on the backend');
     this.model = opts.model || DEFAULT_GEMINI_MODEL;
+    this.models = [...new Set([this.model, ...(opts.fallbackModels ?? []).map((m) => m.trim()).filter(Boolean)])];
     this.idleTimeoutMs = opts.idleTimeoutMs ?? 120_000;
     this.policy = {
       maxAttempts: opts.attempts ?? 4,
@@ -91,22 +107,47 @@ export class GeminiService implements LLMProvider {
   /** Generates JSON that follows `schema`. The returned data is untrusted: validate it before use. */
   async generateJson(req: StructuredGenerationRequest): Promise<StructuredGenerationResult> {
     const startedAt = Date.now();
+    let index = 0;
+    const tried = new Set<string>();
+    // Each fallback model gets one extra attempt on top of the normal retry budget.
+    const policy = { ...this.policy, maxAttempts: this.policy.maxAttempts + this.models.length - 1 };
     try {
-      const result = await withRetry((ctx) => this.attempt(req, Math.min(this.opts.timeoutMs, Math.max(1, ctx.remainingMs))), this.policy, {
-        ...this.opts.retryHooks,
-        onRetry: (info) => {
-          logger.warn(
-            { provider: 'gemini', model: this.model, attempt: info.attempt, nextDelayMs: info.delayMs, code: info.error.code, status: info.error.status, detail: info.error.detail },
-            'Gemini call failed with a transient error; retrying',
-          );
-          this.opts.retryHooks?.onRetry?.(info);
+      return await withRetry(
+        async (ctx) => {
+          const model = this.models[index];
+          tried.add(model);
+          try {
+            return await this.attempt(req, Math.min(this.opts.timeoutMs, Math.max(1, ctx.remainingMs)), model);
+          } catch (err) {
+            const e = err as LLMError;
+            if (index < this.models.length - 1 && shouldSwitchModel(e)) {
+              index++;
+              logger.warn(
+                { provider: 'gemini', from: model, to: this.models[index], code: e.code, status: e.status, detail: e.detail },
+                'Gemini model unavailable; switching to the next fallback model',
+              );
+              throw new LLMError(e.code, e.message, { retryable: true, status: e.status, detail: e.detail, cause: e });
+            }
+            throw e;
+          }
         },
-      });
-      return result;
+        policy,
+        {
+          ...this.opts.retryHooks,
+          onRetry: (info) => {
+            logger.warn(
+              { provider: 'gemini', model: this.models[index], attempt: info.attempt, nextDelayMs: info.delayMs, code: info.error.code, status: info.error.status, detail: info.error.detail },
+              'Gemini call failed with a transient error; retrying',
+            );
+            this.opts.retryHooks?.onRetry?.(info);
+          },
+        },
+      );
     } catch (err) {
       const e = err as LLMError;
+      if (tried.size > 1 && e instanceof LLMError) e.message = `${e.message} Models tried: ${[...tried].join(', ')}.`;
       logger.warn(
-        { provider: 'gemini', model: this.model, code: e.code, status: e.status, detail: e.detail, attempts: e.attempts, elapsedMs: Date.now() - startedAt },
+        { provider: 'gemini', models: [...tried], code: e.code, status: e.status, detail: e.detail, attempts: e.attempts, elapsedMs: Date.now() - startedAt },
         'Gemini call failed',
       );
       throw err;
@@ -114,7 +155,7 @@ export class GeminiService implements LLMProvider {
   }
 
   /** One streamed request. Throws a classified LLMError on any failure. */
-  private async attempt(req: StructuredGenerationRequest, deadlineMs: number): Promise<StructuredGenerationResult> {
+  private async attempt(req: StructuredGenerationRequest, deadlineMs: number, model: string): Promise<StructuredGenerationResult> {
     const controller = new AbortController();
     let abortedBy: 'idle' | 'deadline' | undefined;
     const abort = (why: 'idle' | 'deadline') => {
@@ -134,7 +175,7 @@ export class GeminiService implements LLMProvider {
     let blockReason: string | undefined;
     try {
       const stream = await this.client.models.generateContentStream({
-        model: this.model,
+        model,
         contents: req.prompt,
         config: {
           systemInstruction: req.system,
@@ -157,7 +198,7 @@ export class GeminiService implements LLMProvider {
       }
     } catch (err) {
       throw classifyGeminiError(err, {
-        model: this.model,
+        model,
         apiKey: this.opts.apiKey,
         abortedBy,
         timeoutMs: deadlineMs,
@@ -187,7 +228,7 @@ export class GeminiService implements LLMProvider {
     return {
       data: parseJsonText(text),
       provider: this.name,
-      model: last?.modelVersion || this.model,
+      model: last?.modelVersion || model,
       usage: {
         inputTokens: last?.usageMetadata?.promptTokenCount,
         outputTokens: last?.usageMetadata?.candidatesTokenCount,

@@ -30,6 +30,8 @@ const EnvSchema = z.object({
   // Gemini thinking tokens count toward this limit, so it is higher than LLM_MAX_TOKENS.
   GEMINI_MAX_OUTPUT_TOKENS: z.coerce.number().int().positive().default(65536),
   // Reliability (see gemini.service.ts). LLM_TIMEOUT_MS is the deadline for one attempt.
+  // Tried in order when GEMINI_MODEL is overloaded (503) or out of quota. Set to empty to disable.
+  GEMINI_FALLBACK_MODELS: z.string().default('gemini-3.6-flash,gemini-3.5-flash-lite'),
   GEMINI_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(4),
   GEMINI_STREAM_IDLE_TIMEOUT_MS: z.coerce.number().int().positive().default(120000),
   // All attempts and backoff waits together. Defaults to 2 x LLM_TIMEOUT_MS.
