@@ -112,8 +112,6 @@ export type QuestionType = 'free_text' | 'single_choice' | 'multiple_choice';
 interface Sourced { source: Source; sourceRef: string }
 export interface Goal extends Sourced { id: string; goal: string; successMetric: string }
 export interface Persona extends Sourced { id: string; name: string; role: string; description: string; goals: string[]; painPoints: string[] }
-export interface ScopeItem extends Sourced { id: string; feature: string; description: string; priority: Priority }
-export interface OutOfScopeItem extends Sourced { feature: string; reason: string }
 export interface JourneyStep { action: string; systemResponse: string; decision: string }
 export interface JourneyScenario { type: 'alternative' | 'failure'; atStep: number; trigger: string; handling: string }
 export interface UserJourney extends Sourced {
@@ -136,7 +134,10 @@ export interface UserStory extends Sourced { id: string; title: string; descript
 export interface BusinessRule extends Sourced { id: string; rule: string; rationale: string }
 export interface TechnicalConstraint extends Sourced { id: string; constraint: string; impact: string }
 export interface ExternalDependency extends Sourced { id: string; name: string; type: string; purpose: string }
-export interface Assumption { id: string; statement: string; category: string; rationale: string; impactIfWrong: string }
+export type AssumptionCategory = 'scope' | 'product' | 'business' | 'user' | 'technical' | 'operational';
+/** Scope assumptions say whether something is in or out of this release; other categories use "none". */
+export type ScopeBoundary = 'in' | 'out' | 'none';
+export interface Assumption { id: string; statement: string; category: AssumptionCategory; scopeBoundary: ScopeBoundary; rationale: string; impactIfWrong: string }
 export interface ClarificationQuestion {
   id: string; question: string; context: string; type: QuestionType; options: string[]; required: boolean; relatedSection: string;
 }
@@ -151,7 +152,7 @@ export interface PrdContent {
   goals: Goal[];
   targetAudience: string[];
   personas: Persona[];
-  scope: { summary: string; inScope: ScopeItem[]; outOfScope: OutOfScopeItem[] };
+  scope: { summary: string };
   userJourneys: UserJourney[];
   workflows: Workflow[];
   functionalRequirements: FunctionalRequirement[];

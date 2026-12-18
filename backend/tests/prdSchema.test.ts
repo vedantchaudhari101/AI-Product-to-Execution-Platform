@@ -89,13 +89,53 @@ describe('detailed PRD schema (v2)', () => {
     const v2 = upgradePrdContent(legacyPrd)!;
     expect(PrdContentSchema.safeParse(v2).success).toBe(true);
     expect(v2.productName).toBe('FoodDash');
-    expect(v2.assumptions.map((a) => a.statement)).toEqual(['A third-party payment gateway will be used', 'Cloud hosting is available']);
+    expect(v2.assumptions.filter((a) => a.category !== 'scope').map((a) => a.statement)).toEqual(['A third-party payment gateway will be used', 'Cloud hosting is available']);
     expect(v2.businessRules[0].rule).toMatch(/Team of 6/);
     expect(v2.clarificationQuestions[0]).toMatchObject({ id: 'Q-01', type: 'free_text', question: 'Which payment provider is preferred?' });
-    expect(v2.scope.outOfScope[0].feature).toBe('No native mobile apps in v1');
+    expect(v2.assumptions.find((a) => a.category === 'scope')).toMatchObject({ statement: 'No native mobile apps in v1 is out of scope for this release.', scopeBoundary: 'out' });
+    expect(v2.scope).toEqual({ summary: expect.any(String) });
     expect(v2.personas).toEqual([]);
     expect(upgradePrdContent(validPrd)).toEqual(validPrd);
     expect(v2.workflows).toEqual([]);
+  });
+});
+
+describe('scope as assumptions', () => {
+  it('turns stored in/out-of-scope lists into stable scope assumptions after the existing ones', () => {
+    const old = structuredClone(validPrd) as unknown as Record<string, unknown>;
+    old.scope = {
+      summary: 'One city.',
+      inScope: [{ id: 'SC-01', feature: 'Ordering', description: 'Cart and checkout.', priority: 'must', source: 'user_brief', sourceRef: '' }],
+      outOfScope: [{ feature: 'Native mobile apps', reason: 'Web first for v1.', source: 'ai_assumption', sourceRef: '' }],
+    };
+    old.assumptions = (old.assumptions as Record<string, unknown>[]).map(({ scopeBoundary: _drop, ...a }) => a);
+    const up = upgradePrdContent(old)!;
+    expect(PrdContentSchema.safeParse(up).success).toBe(true);
+    expect(up.scope).toEqual({ summary: 'One city.' });
+    expect(up.assumptions.map((a) => [a.id, a.category, a.scopeBoundary])).toEqual([
+      ['A-01', 'product', 'none'],
+      ['A-02', 'technical', 'none'],
+      ['A-03', 'scope', 'in'],
+      ['A-04', 'scope', 'out'],
+    ]);
+    expect(up.assumptions[2]).toMatchObject({ statement: 'Ordering is in scope for this release: Cart and checkout.', rationale: 'Listed as in scope (must have); stated in the brief.' });
+    expect(up.assumptions[3].rationale).toBe('Web first for v1. (inferred by the AI)');
+    // Same ids on every read, so reviews keyed by assumption id stay attached.
+    expect(upgradePrdContent(old)!.assumptions.map((a) => a.id)).toEqual(['A-01', 'A-02', 'A-03', 'A-04']);
+  });
+
+  it('asks the model for scope assumptions instead of scope lists', () => {
+    expect(PRD_SYSTEM_PROMPT).toMatch(/category "scope"/);
+    const schema = JSON.stringify(prdJsonSchema());
+    expect(schema).not.toContain('inScope');
+    expect(schema).toContain('scopeBoundary');
+  });
+
+  it('only scope assumptions carry an in/out boundary', () => {
+    const raw = structuredClone(validPrd) as unknown as { assumptions: Record<string, unknown>[] };
+    raw.assumptions[0].scopeBoundary = 'in';
+    const parsed = PrdContentSchema.parse(normalizePrd(raw));
+    expect(parsed.assumptions[0].scopeBoundary).toBe('none');
   });
 });
 

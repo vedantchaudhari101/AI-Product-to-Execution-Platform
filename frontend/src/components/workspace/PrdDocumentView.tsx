@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { CheckCircle2, ChevronRight, CircleDashed, Lightbulb, MessageCircleQuestion, XCircle } from 'lucide-react';
+import { Boxes, CheckCircle2, ChevronRight, CircleDashed, Lightbulb, MessageCircleQuestion, XCircle } from 'lucide-react';
 import type { AssumptionReview, PrdContent, QuestionAnswer } from '@/api/types';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { PriorityBadge } from '@/components/StatusBadge';
 import { DocSection, Empty, IdTag, LevelBadge, SourceBadge } from './atoms';
 import { JourneyMap, WorkflowList } from './JourneyViews';
+import { ASSUMPTION_GROUPS, CategoryChip } from './AssumptionsPanel';
 import { DOC_SECTIONS, sectionCount, type DocSectionId } from './meta';
 
 export interface DocViewProps {
@@ -115,37 +116,31 @@ export function PrdDocumentView({ content: c, collapsed = new Set(), onToggle = 
             ) : <Empty>No personas yet. Ask the AI assistant to add personas.</Empty>}
           </div>
         );
-      case 'scope':
-        return <div className="doc-prose whitespace-pre-line">{c.scope.summary}</div>;
-      case 'scopeItems':
+      case 'scope': {
+        const scoped = c.assumptions.filter((a) => a.category === 'scope');
         return (
-          <div className="grid gap-4 lg:grid-cols-2">
-            <div className="overflow-hidden rounded-2xl border bg-card shadow-soft">
-              <div className="flex items-center justify-between border-b bg-emerald-50 px-4 py-2.5 font-display text-[15px] font-extrabold"><span className="text-emerald-700">In scope</span><span className="text-xs text-muted-foreground">{c.scope.inScope.length}</span></div>
-              <ul className="divide-y">
-                {c.scope.inScope.map((s) => (
-                  <li key={s.id} className="px-4 py-3">
-                    <div className="flex flex-wrap items-center gap-2"><IdTag>{s.id}</IdTag><span className="text-sm font-medium">{s.feature}</span><span className="ml-auto flex gap-1.5"><PriorityBadge value={s.priority} /><SourceBadge source={s.source} sourceRef={s.sourceRef} compact /></span></div>
-                    <p className="mt-1 text-[13px] text-muted-foreground">{s.description}</p>
-                  </li>
-                ))}
-                {!c.scope.inScope.length && <li className="px-4 py-3 text-sm text-muted-foreground">None listed.</li>}
-              </ul>
-            </div>
-            <div className="overflow-hidden rounded-2xl border bg-card shadow-soft">
-              <div className="flex items-center justify-between border-b bg-muted px-4 py-2.5 font-display text-[15px] font-extrabold"><span className="text-muted-foreground">Out of scope</span><span className="text-xs text-muted-foreground">{c.scope.outOfScope.length}</span></div>
-              <ul className="divide-y">
-                {c.scope.outOfScope.map((s, i) => (
-                  <li key={i} className="px-4 py-3">
-                    <div className="flex items-center gap-2"><span className="text-sm font-medium">{s.feature}</span><span className="ml-auto"><SourceBadge source={s.source} sourceRef={s.sourceRef} compact /></span></div>
-                    <p className="mt-1 text-[13px] text-muted-foreground">{s.reason}</p>
-                  </li>
-                ))}
-                {!c.scope.outOfScope.length && <li className="px-4 py-3 text-sm text-muted-foreground">None listed.</li>}
-              </ul>
-            </div>
+          <div className="space-y-3">
+            <div className="doc-prose whitespace-pre-line">{c.scope.summary}</div>
+            {scoped.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onOpenPanel?.('assumptions')}
+                disabled={!onOpenPanel}
+                className="group flex w-full cursor-pointer items-center gap-3 rounded-2xl border-2 border-dashed border-primary/25 bg-primary-soft/40 px-4 py-3 text-left text-[13px] transition-colors hover:border-primary/50 disabled:cursor-default"
+              >
+                <Boxes className="size-5 shrink-0 text-primary" />
+                <span className="flex-1">
+                  <span className="font-semibold text-primary-strong">
+                    {scoped.filter((a) => a.scopeBoundary === 'in').length} in scope · {scoped.filter((a) => a.scopeBoundary === 'out').length} out of scope
+                  </span>
+                  <span className="block text-muted-foreground">Scope boundaries are listed as assumptions so you can confirm or reject each one.</span>
+                </span>
+                {onOpenPanel && <ChevronRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />}
+              </button>
+            )}
           </div>
         );
+      }
       case 'userJourneys':
         return <JourneyMap journeys={c.userJourneys} personas={c.personas} />;
       case 'workflows':
@@ -293,22 +288,34 @@ export function PrdDocumentView({ content: c, collapsed = new Set(), onToggle = 
         ) : <Empty>No external dependencies listed.</Empty>;
       case 'assumptions':
         return c.assumptions.length ? (
-          <div className="space-y-2">
-            {c.assumptions.map((a) => {
-              const r = reviewOf.get(a.id);
+          <div className="space-y-5">
+            {ASSUMPTION_GROUPS.map((g) => {
+              const list = c.assumptions.filter(g.match);
+              if (!list.length) return null;
               return (
-                <div key={a.id} className={cn('rounded-xl border bg-card px-4 py-3', r?.status === 'rejected' && 'bg-red-50/40', r?.status === 'confirmed' && 'bg-emerald-50/40')}>
-                  <div className="flex flex-wrap items-start gap-2">
-                    <IdTag>{a.id}</IdTag>
-                    <span className={cn('min-w-0 flex-1 text-sm font-medium', r?.status === 'rejected' && 'text-muted-foreground line-through')}>{a.statement}</span>
-                    {STATUS_ICON[r?.status ?? 'pending']}
+                <div key={g.key}>
+                  <div className="mb-2 flex items-center gap-2 text-[13px] font-extrabold text-ink"><g.icon className="size-4 text-primary" /><span className="font-display">{g.title}</span><span className="text-xs font-semibold text-muted-foreground">{list.length}</span></div>
+                  <div className="space-y-2">
+                    {list.map((a) => {
+                      const r = reviewOf.get(a.id);
+                      return (
+                        <div key={a.id} className={cn('rounded-2xl border-2 bg-card px-4 py-3', r?.status === 'rejected' && 'border-red-200 bg-red-50/40', r?.status === 'confirmed' && 'border-emerald-200 bg-emerald-50/40')}>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <CategoryChip a={a} />
+                            <IdTag>{a.id}</IdTag>
+                            <span className="ml-auto">{STATUS_ICON[r?.status ?? 'pending']}</span>
+                          </div>
+                          <p className={cn('mt-1.5 text-sm font-semibold', r?.status === 'rejected' && 'text-muted-foreground line-through')}>{a.statement}</p>
+                          {(a.rationale || r?.note) && (
+                            <div className="mt-1 space-y-1 text-[13px] text-muted-foreground">
+                              {a.rationale && <p>{a.rationale}</p>}
+                              {r?.note && <p className="text-foreground/80"><span className="font-medium">Your note: </span>{r.note}</p>}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
-                  {(a.rationale || r?.note) && (
-                    <div className="mt-1.5 space-y-1 pl-1 text-[13px] text-muted-foreground">
-                      {a.rationale && <p>{a.rationale}</p>}
-                      {r?.note && <p className="text-foreground/80"><span className="font-medium">Your note: </span>{r.note}</p>}
-                    </div>
-                  )}
                 </div>
               );
             })}
@@ -364,7 +371,6 @@ export function PrdDocumentView({ content: c, collapsed = new Set(), onToggle = 
 
   const isHighlighted = (id: DocSectionId) => {
     if (!highlighted) return false;
-    if (id === 'scopeItems') return highlighted.has('scope');
     if (id === 'personas') return highlighted.has('personas') || highlighted.has('targetAudience');
     return highlighted.has(id);
   };

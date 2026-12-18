@@ -373,7 +373,8 @@ export async function recoverStaleGenerations() {
 
 /** Safe, idempotent backfill: PRDs saved before contentIndex existed get one (content itself is untouched). */
 export async function backfillContentIndexes() {
-  const prds = await PrdModel.find({ content: { $ne: null }, contentIndex: null }).select('content');
+  // Also refresh PRDs still stored with in/out-of-scope lists: those items are read as scope assumptions.
+  const prds = await PrdModel.find({ content: { $ne: null }, $or: [{ contentIndex: null }, { 'content.scope.inScope': { $exists: true } }] }).select('content');
   for (const prd of prds) {
     const content = currentContent(prd);
     if (content) await PrdModel.updateOne({ _id: prd._id }, { $set: { contentIndex: contentIndex(content) } });

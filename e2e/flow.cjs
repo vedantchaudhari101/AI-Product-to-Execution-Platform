@@ -101,6 +101,19 @@ const shot = (page, name, full = false) => page.screenshot({ path: `${SHOTS}/${n
       await shot(page, '04d-workflow-hover');
     });
 
+    await step('scope lives in assumptions (no separate in/out of scope sections)', async () => {
+      const toc = page.getByRole('navigation', { name: /PRD sections/i });
+      if (await toc.getByText(/In scope|Out of scope/).count()) throw new Error('in/out of scope section still in the contents');
+      await toc.getByText('Product scope', { exact: true }).click();
+      await page.waitForTimeout(700);
+      await shot(page, '04e-scope-summary');
+      await page.getByRole('button', { name: /3 in scope · 2 out of scope/ }).click();
+      await page.getByRole('region', { name: 'In scope for this release' }).waitFor();
+      await page.getByRole('region', { name: /Out of scope/ }).getByText(/Native iOS and Android apps/).waitFor();
+      await page.waitForTimeout(400);
+      await shot(page, '04f-assumptions-scope');
+    });
+
     await step('assumptions: confirm, reject with note', async () => {
       await panelTab('Assumptions').click();
       await page.getByRole('checkbox', { name: /Confirm assumption: Customers must register/ }).click();
@@ -113,6 +126,11 @@ const shot = (page, name, full = false) => page.screenshot({ path: `${SHOTS}/${n
       await page.getByText('Note saved').waitFor();
       await page.waitForTimeout(400);
       await shot(page, '05-assumptions');
+      await page.getByRole('tab', { name: /Rejected/ }).click();
+      await page.getByTestId('assumption-A-02').waitFor();
+      if (await page.getByTestId('assumption-A-01').count()) throw new Error('rejected filter shows a confirmed assumption');
+      await shot(page, '05b-assumptions-rejected-filter');
+      await page.getByRole('tab', { name: /^All \(/ }).click();
     });
 
     await step('assumption decisions persist after reload', async () => {
@@ -193,6 +211,26 @@ const shot = (page, name, full = false) => page.screenshot({ path: `${SHOTS}/${n
       await page.getByText('FoodDash').first().waitFor();
       await page.waitForTimeout(600);
       await shot(page, '14-dashboard', true);
+    });
+
+    await step('settings: profile, password rules, organization', async () => {
+      await page.goto(BASE + '/settings');
+      await page.getByRole('heading', { name: 'Settings' }).waitFor();
+      await page.waitForTimeout(600);
+      await shot(page, '14b-settings-profile', true);
+      await page.locator('#s-new').fill('abcdefgh');
+      await page.getByText('A number', { exact: true }).waitFor();
+      await page.locator('#s-new').fill('abcdefg1');
+      await page.waitForTimeout(800);
+      await shot(page, '14c-settings-password', true);
+      await page.locator('#s-new').fill('');
+      await page.getByRole('tab', { name: /Organization & members/ }).click();
+      await page.getByRole('list', { name: 'Members by role' }).waitFor();
+      await page.getByText('You', { exact: true }).waitFor();
+      await page.waitForTimeout(500);
+      await shot(page, '14d-settings-organization', true);
+      await page.goto(BASE + '/');
+      await page.getByRole('heading', { name: /Good/ }).waitFor();
     });
 
     await step('tablet + mobile workspace', async () => {

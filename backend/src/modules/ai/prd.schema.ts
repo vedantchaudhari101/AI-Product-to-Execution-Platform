@@ -29,7 +29,9 @@ export const NFR_CATEGORIES = [
   'compliance',
   'other',
 ] as const;
-export const ASSUMPTION_CATEGORIES = ['product', 'business', 'user', 'technical', 'operational'] as const;
+export const ASSUMPTION_CATEGORIES = ['scope', 'product', 'business', 'user', 'technical', 'operational'] as const;
+/** For scope assumptions: whether the item is assumed to be in or out of this release. */
+export const SCOPE_BOUNDARIES = ['in', 'out', 'none'] as const;
 export const QUESTION_TYPES = ['free_text', 'single_choice', 'multiple_choice'] as const;
 export const DEPENDENCY_TYPES = ['third_party_service', 'api', 'library', 'data', 'team', 'infrastructure', 'other'] as const;
 
@@ -62,20 +64,6 @@ export const PersonaSchema = z.object({
   description: text(1500),
   goals: z.array(text(400)).max(10),
   painPoints: z.array(text(400)).max(10),
-  ...sourced,
-});
-
-export const ScopeItemSchema = z.object({
-  id: id('SC', 'SC-01'),
-  feature: text(200),
-  description: text(1500),
-  priority: z.enum(PRIORITIES),
-  ...sourced,
-});
-
-export const OutOfScopeItemSchema = z.object({
-  feature: text(200),
-  reason: text(1000),
   ...sourced,
 });
 
@@ -209,6 +197,8 @@ export const AssumptionSchema = z.object({
   id: id('A', 'A-01'),
   statement: text(1000),
   category: z.enum(ASSUMPTION_CATEGORIES),
+  /** "in"/"out" for scope assumptions (what this release does or does not include); "none" otherwise. */
+  scopeBoundary: z.enum(SCOPE_BOUNDARIES),
   rationale: optText(1000),
   impactIfWrong: optText(1000),
 });
@@ -248,10 +238,9 @@ export const PrdShape = {
   goals: z.array(GoalSchema).min(1).max(20),
   targetAudience: z.array(text(500)).min(1).max(20),
   personas: z.array(PersonaSchema).max(12),
+  /** Narrative scope only. Individual in/out-of-scope items are scope assumptions the user confirms. */
   scope: z.object({
     summary: text(3000),
-    inScope: z.array(ScopeItemSchema).max(60),
-    outOfScope: z.array(OutOfScopeItemSchema).max(40),
   }),
   userJourneys: z.array(UserJourneySchema).max(20),
   workflows: z.array(WorkflowSchema).max(20),
@@ -304,7 +293,6 @@ export function idLists(prd: PrdContent): [string, { id: string }[]][] {
   return [
     ['goals', prd.goals],
     ['personas', prd.personas],
-    ['scope.inScope', prd.scope.inScope],
     ['userJourneys', prd.userJourneys],
     ['workflows', prd.workflows],
     ['functionalRequirements', prd.functionalRequirements],
@@ -378,6 +366,7 @@ export function normalizePrd(raw: unknown): unknown {
       if (fr && Array.isArray(fr.relatedStoryIds)) fr.relatedStoryIds = (fr.relatedStoryIds as unknown[]).filter((x) => typeof x === 'string' && storyIds.has(x));
     }
   }
+  if (Array.isArray(prd.assumptions)) prd.assumptions = (prd.assumptions as unknown[]).map(normalizeAssumption);
   if (Array.isArray(prd.userJourneys)) prd.userJourneys = (prd.userJourneys as unknown[]).map(normalizeJourney);
   if (!('workflows' in prd)) prd.workflows = [];
   if (Array.isArray(prd.workflows)) {
@@ -402,6 +391,14 @@ export function normalizePrd(raw: unknown): unknown {
     }
   }
   return prd;
+}
+
+/** Assumptions written before scope boundaries existed get "none" (or in/out when obvious from a scope category). */
+export function normalizeAssumption(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object') return raw;
+  const a = raw as Record<string, unknown>;
+  const boundary = a.scopeBoundary === 'in' || a.scopeBoundary === 'out' ? a.scopeBoundary : 'none';
+  return { ...a, scopeBoundary: a.category === 'scope' ? boundary : 'none' };
 }
 
 const LEGACY_JOURNEY = 'Carried over from the earlier journey format';

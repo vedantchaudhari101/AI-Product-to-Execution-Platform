@@ -1,5 +1,5 @@
 import {
-  AlertTriangle, BookOpen, Boxes, CheckSquare, Compass, Flag, HelpCircle, Layers, Lightbulb, ListChecks, Map, Plug, Rocket, Route,
+  AlertTriangle, BookOpen, CheckSquare, Compass, Flag, HelpCircle, Layers, Lightbulb, ListChecks, Map, Plug, Rocket, Route,
   Scale, ScrollText, ShieldCheck, Target, Users, Workflow, Wrench, type LucideIcon,
 } from 'lucide-react';
 import type { PrdContent } from '@/api/types';
@@ -12,7 +12,6 @@ export const DOC_SECTIONS = [
   { id: 'goals', title: 'Goals and objectives', icon: Target },
   { id: 'personas', title: 'Target audience and personas', icon: Users },
   { id: 'scope', title: 'Product scope', icon: Map },
-  { id: 'scopeItems', title: 'In-scope and out-of-scope', icon: Boxes },
   { id: 'userJourneys', title: 'User journeys', icon: Route },
   { id: 'workflows', title: 'Workflows and decision points', icon: Workflow },
   { id: 'functionalRequirements', title: 'Functional requirements', icon: ListChecks },
@@ -36,7 +35,6 @@ export function sectionCount(c: PrdContent, id: DocSectionId): number | null {
   switch (id) {
     case 'goals': return c.goals.length;
     case 'personas': return c.personas.length;
-    case 'scopeItems': return c.scope.inScope.length + c.scope.outOfScope.length;
     case 'userJourneys': return c.userJourneys.length;
     case 'workflows': return c.workflows.length;
     case 'functionalRequirements': return c.functionalRequirements.length;

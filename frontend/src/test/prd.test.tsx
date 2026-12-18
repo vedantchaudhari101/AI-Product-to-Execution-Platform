@@ -2,12 +2,13 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { PrdDocumentView } from '@/components/workspace/PrdDocumentView';
-import { AssumptionCheckbox } from '@/components/workspace/AssumptionsPanel';
+import { AssumptionCheckbox, AssumptionsPanel } from '@/components/workspace/AssumptionsPanel';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { DiffView } from '@/components/workspace/DiffView';
 import { DOC_SECTIONS } from '@/components/workspace/meta';
 import { validateFile, formatBytes } from '@/components/documents/DocumentUploader';
 import { registerSchema } from '@/pages/RegisterPage';
-import type { PrdContent, PrdDiff } from '@/api/types';
+import type { Prd, PrdContent, PrdDiff } from '@/api/types';
 
 const wrap = (ui: ReactNode) => render(<TooltipProvider>{ui}</TooltipProvider>);
 const src = { source: 'user_brief' as const, sourceRef: '' };
@@ -20,7 +21,7 @@ const content: PrdContent = {
   goals: [{ id: 'G-01', goal: 'Launch in 10 weeks', successMetric: 'Live by March', ...src }],
   targetAudience: ['Urban customers'],
   personas: [{ id: 'PER-01', name: 'Priya', role: 'Customer', description: 'Orders dinner on weekdays.', goals: [], painPoints: [], source: 'ai_assumption', sourceRef: '' }],
-  scope: { summary: 'One city.', inScope: [{ id: 'SC-01', feature: 'Ordering', description: 'Cart and checkout', priority: 'must', ...src }], outOfScope: [{ feature: 'Native apps', reason: 'Web first', ...src }] },
+  scope: { summary: 'One city.' },
   userJourneys: [
     {
       id: 'UJ-01', title: 'Place an order', personaId: 'PER-01', goal: 'Eat without cooking', trigger: 'Gets home late',
@@ -60,8 +61,10 @@ const content: PrdContent = {
   technicalConstraints: [],
   externalDependencies: [{ id: 'DEP-01', name: 'Stripe', type: 'third_party_service', purpose: 'Payments', source: 'clarification_answer', sourceRef: 'Q-01' }],
   assumptions: [
-    { id: 'A-01', statement: 'Customers must register before ordering.', category: 'product', rationale: '', impactIfWrong: '' },
-    { id: 'A-02', statement: 'Payments use a third-party gateway.', category: 'technical', rationale: '', impactIfWrong: '' },
+    { id: 'A-01', statement: 'Customers must register before ordering.', category: 'product', scopeBoundary: 'none', rationale: '', impactIfWrong: '' },
+    { id: 'A-02', statement: 'Payments use a third-party gateway.', category: 'technical', scopeBoundary: 'none', rationale: '', impactIfWrong: '' },
+    { id: 'A-03', statement: 'Online ordering is in scope for this release.', category: 'scope', scopeBoundary: 'in', rationale: 'Stated in the brief.', impactIfWrong: '' },
+    { id: 'A-04', statement: 'Native apps are out of scope for this release.', category: 'scope', scopeBoundary: 'out', rationale: 'Web first.', impactIfWrong: '' },
   ],
   clarificationQuestions: [{ id: 'Q-01', question: 'Which payment provider?', context: '', type: 'single_choice', options: ['Stripe', 'Razorpay'], required: true, relatedSection: '' }],
   risks: [{ id: 'R-01', risk: 'Slow onboarding', likelihood: 'medium', impact: 'high', mitigation: 'Self-serve form' }],
@@ -69,10 +72,10 @@ const content: PrdContent = {
 };
 
 describe('PRD document view', () => {
-  it('renders all 21 sections with anchors in order', () => {
+  it('renders all 20 sections with anchors in order', () => {
     const { container } = wrap(<PrdDocumentView content={content} />);
     const sections = container.querySelectorAll('section[data-prd-section]');
-    expect(sections).toHaveLength(21);
+    expect(sections).toHaveLength(20);
     expect(Array.from(sections, (s) => s.id)).toEqual(DOC_SECTIONS.map((s) => s.id));
     expect(screen.getByText('Food delivery MVP for local restaurants.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /Clarification questions/ })).toBeInTheDocument();
@@ -93,7 +96,10 @@ describe('PRD document view', () => {
       />,
     );
     const section = document.getElementById('assumptions')!;
-    expect(within(section).getByText('Pending review')).toBeInTheDocument();
+    expect(within(section).getAllByText('Pending review')).toHaveLength(3);
+    expect(within(section).getByText('In scope for this release')).toBeInTheDocument();
+    expect(within(section).getAllByText('Out of scope')).toHaveLength(2); // group heading + chip
+    expect(within(document.getElementById('scope')!).getByText(/1 in scope · 1 out of scope/)).toBeInTheDocument();
     expect(within(section).getByText('Rejected')).toBeInTheDocument();
     expect(within(section).getByText(/We process cards ourselves/)).toBeInTheDocument();
     expect(within(document.getElementById('clarificationQuestions')!).getByText(/Stripe/)).toBeInTheDocument();
@@ -128,6 +134,25 @@ describe('user journeys and workflows', () => {
     expect(section.getByText('Restaurant accepts?')).toBeInTheDocument();
     expect(section.getByText(/Decision · S2/)).toBeInTheDocument();
     expect(section.getByText(/Next: Accepted: S3 Preparation starts; Declined: S4 Customer refunded/)).toBeInTheDocument();
+  });
+});
+
+describe('assumptions panel', () => {
+  it('groups scope assumptions and filters by status', () => {
+    const prd = {
+      content,
+      approvalStatus: 'draft',
+      assumptionReviews: [{ assumptionId: 'A-03', statement: content.assumptions[2].statement, status: 'confirmed', note: '', updatedAt: '1' }],
+      reviewSummary: { assumptions: { total: 4, confirmed: 1, rejected: 0, pending: 3 }, questions: { total: 0, required: 0, answered: 0, requiredAnswered: 0 } },
+    } as unknown as Prd;
+    const qc = new QueryClient();
+    render(<QueryClientProvider client={qc}><TooltipProvider><AssumptionsPanel projectId="p1" prd={prd} canEdit /></TooltipProvider></QueryClientProvider>);
+    expect(screen.getByRole('region', { name: 'In scope for this release' })).toHaveTextContent('Online ordering is in scope');
+    expect(screen.getByRole('region', { name: 'Out of scope' })).toHaveTextContent('Native apps');
+    expect(screen.getByText('3 left to review')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: /confirmed/i }));
+    expect(screen.queryByText('Native apps are out of scope for this release.')).not.toBeInTheDocument();
+    expect(screen.getByText('Online ordering is in scope for this release.')).toBeInTheDocument();
   });
 });
 
