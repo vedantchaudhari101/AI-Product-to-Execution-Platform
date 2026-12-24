@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { WORKFLOW_STEP_ID, idRegex } from './prdIds';
 
 /**
  * PRD structure, version 2. The single source of truth used to:
@@ -11,8 +12,18 @@ import { z } from 'zod';
 const text = (max: number) => z.string().trim().min(1).max(max);
 /** Optional free text. The LLM sends "" when there is nothing to say (keeps the schema provider-friendly). */
 const optText = (max: number) => z.string().trim().max(max);
+/**
+ * Item ID. The description carries the format to the model, because Gemini's structured output
+ * ignores JSON Schema `pattern`; the regex is enforced here after the response (see prdIds.ts).
+ */
 const id = (prefix: string, example: string) =>
-  z.string().regex(new RegExp(`^${prefix}-\\d{1,4}$`), `IDs look like ${example}`);
+  z
+    .string()
+    .regex(idRegex(prefix), `IDs look like ${example}`)
+    .describe(`Unique ID: "${prefix}-" followed by a zero-padded number, e.g. ${example}. Keep an existing item's ID unchanged.`);
+/** A reference to another item's ID (must already exist in the PRD). */
+const ref = (prefix: string, example: string) =>
+  z.string().regex(idRegex(prefix), `IDs look like ${example}`).describe(`ID of an existing item, e.g. ${example}.`);
 
 export const PRIORITIES = ['must', 'should', 'could', 'wont'] as const;
 export const LEVELS = ['low', 'medium', 'high'] as const;
@@ -103,7 +114,7 @@ export const UserJourneySchema = z.object({
 
 /** A node in a workflow. Steps are linked by `next`; decisions have one link per outcome. */
 export const WorkflowStepSchema = z.object({
-  id: z.string().regex(/^S\d{1,3}$/, 'Workflow step IDs look like S1'),
+  id: z.string().regex(WORKFLOW_STEP_ID, 'Workflow step IDs look like S1').describe('Step ID local to this workflow: S1, S2, ... in order.'),
   type: z.enum(WORKFLOW_STEP_TYPES),
   label: text(300),
   /** Who performs the step (a persona, a role or "System"). */
@@ -164,7 +175,7 @@ export const UserStorySchema = z.object({
   id: id('US', 'US-001'),
   title: text(200),
   description: text(1500),
-  epicId: id('EP', 'EP-01'),
+  epicId: ref('EP', 'EP-01'),
   priority: z.enum(PRIORITIES),
   acceptanceCriteria: z.array(text(1000)).min(1).max(20),
   ...sourced,

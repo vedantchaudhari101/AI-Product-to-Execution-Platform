@@ -1,4 +1,5 @@
 import { LLMError, type LLMProvider } from './provider';
+import { idFormatGuide, repairIds } from './prdIds';
 import { formatIssues, missingGeneratedSections, normalizePrd, prdJsonSchema, PrdContentSchema, SECTION_TITLES, type PrdContent, type PrdSectionKey } from './prd.schema';
 
 /**
@@ -60,7 +61,7 @@ Honesty rules:
 - Non-functional targets (latency, uptime, scale) that the inputs do not give must be written qualitatively or marked isAssumption: true with "target to be confirmed".
 
 Structure and IDs:
-- Goals G-01..; personas PER-01..; user journeys UJ-01..; workflows WF-01.. (steps S1..); functional requirements FR-001..; non-functional NFR-001..; epics EP-01..; user stories US-001..; business rules BR-01..; technical constraints TC-01..; dependencies DEP-01..; assumptions A-01..; clarification questions Q-01..; risks R-01..; MVP recommendations MVP-01...
+- IDs use exactly these formats, numbered from 1 in order: ${idFormatGuide()}. Workflow steps are S1, S2, ... within each workflow.
 - Every functional requirement has a module/feature name, 2-6 testable acceptance criteria and, where applicable, relatedStoryIds pointing at existing user stories.
 - Every user story belongs to an existing epic (epicId), uses the form "As a <persona>, I want <capability>, so that <benefit>.", and has 2-6 testable acceptance criteria (Given/When/Then is welcome).
 - Priorities use MoSCoW (must, should, could, wont). Size the "must" set to the stated deadline and team size, and explain the cut in mvpRecommendations.
@@ -136,7 +137,10 @@ ${docBlocks ? `\n${docBlocks}` : ''}`;
 
 /** Parses and validates a full PRD returned by a model. */
 export function parsePrd(data: unknown): PrdContent {
-  const parsed = PrdContentSchema.safeParse(normalizePrd(data));
+  // Fix ID formatting slips (and give duplicates fresh IDs) before validating; see prdIds.ts.
+  const raw = data && typeof data === 'object' ? structuredClone(data) : data;
+  if (raw && typeof raw === 'object') repairIds(raw as Record<string, unknown>);
+  const parsed = PrdContentSchema.safeParse(normalizePrd(raw));
   if (!parsed.success) {
     throw new LLMError('INVALID_OUTPUT', `The AI response did not match the PRD structure: ${formatIssues(parsed.error, 5).join('; ')}`);
   }

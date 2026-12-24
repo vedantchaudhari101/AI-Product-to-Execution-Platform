@@ -223,14 +223,15 @@ Every item carries `source` (`user_brief`, `uploaded_document`, `clarification_a
 
 ```
 prompt or answers ─▶ PRDRefinement {status: generating}  (202; one at a time per PRD)
-                          │ model returns only the changed sections + summary + per-section reasons + removals
-                          │ backend merges over the current PRD, validates with the full Zod schema, diffs by item ID
+                          │ model returns only changed text sections and added/edited items (by ID) + summary + reasons + removals
+                          │ backend repairs malformed IDs, merges by item ID over the current PRD, validates with the full Zod schema, diffs
                           ▼
                      status "ready" (proposal) ──accept──▶ new PRDVersion {source: "refined"}
                                                ──reject──▶ nothing changes
 ```
 
-- The model never writes to the database, and unrelated sections are kept byte-for-byte because only returned sections are replaced. IDs are preserved. Removing an item without a stated reason produces a warning on the proposal.
+- The model never writes to the database. For item lists it returns only the items it adds or edits; everything it leaves out is kept byte-for-byte, and an item is removed only when its ID is listed in `removals` with a reason. This keeps responses small, so refinements stay fast on large PRDs. Refinements run with Gemini's thinking level set to low; generation uses the model default.
+- **IDs** (`FR-001`, `DEP-01`, ...) come from one table (`backend/src/modules/ai/prdIds.ts`) used by the schema, both prompts and validation. Gemini's structured output ignores JSON Schema `pattern`, so the format is described in the schema sent to the model and enforced by Zod afterwards. Between the two, formatting slips (`DEP1`, `dep-01`, `DEP_01`) are fixed and unusable or duplicate IDs get the next free number, with references updated. Valid IDs are never changed, and a new item never takes an existing or removed item's ID. Corrections are listed as a warning on the proposal.
 - A proposal is tied to the version it was based on. If the PRD changes first, the proposal becomes `superseded`.
 - Assumptions are reviewed one by one (`pending`, `confirmed`, `rejected`, with an optional note) and saved immediately. Question answers can be saved individually or submitted together. Submitting sends the answers and assumption decisions to the model, which returns a proposal for review. Accepted answers are marked `incorporated`.
 - History lists every version with its source, changed sections and the request that produced it. Any two versions can be compared, and restoring an old version creates a new version (nothing is overwritten). Manual editing remains available as an advanced JSON editor.

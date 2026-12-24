@@ -235,16 +235,27 @@ describe('AI refinement merge', () => {
     expect(fr.items).toEqual([expect.objectContaining({ id: 'FR-003', change: 'added' })]);
   });
 
-  it('flags removals that have no stated reason', () => {
-    const out = refinementResponse({ functionalRequirements: [validPrd.functionalRequirements[0]] });
-    const result = applyRefinement(validPrd, out);
-    expect(result.warnings[0]).toMatch(/FR-002/);
-    const explained = applyRefinement(validPrd, refinementResponse({ functionalRequirements: [validPrd.functionalRequirements[0]] }, { removals: [{ id: 'FR-002', reason: 'Out of MVP scope' }] }));
-    expect(explained.warnings).toEqual([]);
+  it('keeps items the model leaves out and removes only the IDs it lists', () => {
+    // Returning one unchanged item is not a removal of the others.
+    expect(() => applyRefinement(validPrd, refinementResponse({ functionalRequirements: [validPrd.functionalRequirements[0]] }))).toThrow(/did not propose any changes/);
+    const removed = applyRefinement(validPrd, refinementResponse({}, { removals: [{ id: 'FR-002', reason: 'Out of MVP scope' }] }));
+    expect(removed.content.functionalRequirements.map((r) => r.id)).toEqual(['FR-001']);
+    expect(removed.warnings).toEqual([]);
+  });
+
+  it('merges edited items in place by ID and appends new ones', () => {
+    const edited = { ...validPrd.functionalRequirements[1], title: 'Edited title' };
+    const added = { ...validPrd.functionalRequirements[0], id: 'FR-003', title: 'Brand new' };
+    const result = applyRefinement(validPrd, refinementResponse({ functionalRequirements: [added, edited] }));
+    expect(result.content.functionalRequirements.map((r) => [r.id, r.title])).toEqual([
+      ['FR-001', validPrd.functionalRequirements[0].title],
+      ['FR-002', 'Edited title'],
+      ['FR-003', 'Brand new'],
+    ]);
   });
 
   it('rejects merged results that break cross-references', () => {
-    const out = refinementResponse({ epics: [validPrd.epics[0]] }); // US-002 still points at EP-02
+    const out = refinementResponse({}, { removals: [{ id: 'EP-02', reason: 'merge epics' }] }); // US-002 still points at EP-02
     expect(() => applyRefinement(validPrd, out)).toThrow(/unknown epic EP-02/);
   });
 

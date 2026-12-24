@@ -8,6 +8,11 @@ export interface StructuredGenerationRequest {
   /** JSON Schema the response must follow. */
   schema: Record<string, unknown>;
   schemaName: string;
+  /**
+   * How much the model should deliberate. Providers with a reasoning control map it (Gemini 3:
+   * thinkingLevel); others ignore it. Omit for the provider's default.
+   */
+  effort?: 'low' | 'medium' | 'high';
 }
 
 export interface StructuredGenerationResult {
