@@ -179,6 +179,30 @@ describe('GeminiService', () => {
     );
   });
 
+  it('streams thought summaries and sets the thinking level for Gemini 3 models', async () => {
+    await withGemini(
+      () => ok('{"a":1}'),
+      async (svc, seen) => {
+        await svc.generateJson({ ...req, effort: 'low' });
+        expect(seen[0].body.generationConfig.thinkingConfig).toEqual({ includeThoughts: true, thinkingLevel: 'LOW' });
+        await svc.generateJson(req);
+        expect(seen[1].body.generationConfig.thinkingConfig).toEqual({ includeThoughts: true });
+      },
+      { model: 'gemini-3.8-flash' },
+    );
+  });
+
+  it('sends no thinking settings to older models', async () => {
+    await withGemini(
+      () => ok('{"a":1}'),
+      async (svc, seen) => {
+        await svc.generateJson({ ...req, effort: 'low' });
+        expect(seen[0].body.generationConfig.thinkingConfig).toBeUndefined();
+      },
+      { model: 'gemini-2.5-flash' },
+    );
+  });
+
   it('generatePrd returns a validated PRD built from the brief', async () => {
     await withGemini(
       () => ok(JSON.stringify(validPrd)),

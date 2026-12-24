@@ -1,4 +1,4 @@
-import { FinishReason, GoogleGenAI, type GenerateContentResponse } from '@google/genai';
+import { FinishReason, GoogleGenAI, ThinkingLevel, type GenerateContentResponse, type ThinkingConfig } from '@google/genai';
 import { logger } from '../../config/logger';
 import { LLMError, parseJsonText, type LLMProvider, type StructuredGenerationRequest, type StructuredGenerationResult } from './provider';
 import { classifyGeminiError } from './gemini.errors';
@@ -43,6 +43,21 @@ export interface GeminiServiceOptions {
  */
 function shouldSwitchModel(e: LLMError): boolean {
   return e.code === 'UNAVAILABLE' || e.code === 'QUOTA_EXHAUSTED' || e.code === 'RATE_LIMITED' || (e.code === 'BAD_REQUEST' && e.status === 404);
+}
+
+const THINKING_LEVELS = { low: ThinkingLevel.LOW, medium: ThinkingLevel.MEDIUM, high: ThinkingLevel.HIGH } as const;
+
+/**
+ * Gemini 3 models think before answering, by default at a high level for Flash, and stream nothing
+ * while they do. That silence is what an idle-stream timeout sees as a stall. So for Gemini 3:
+ * - includeThoughts streams short thought summaries, which keeps chunks flowing (they are not
+ *   part of the output: thought parts are skipped when the text is assembled);
+ * - `effort` picks the thinking level, so a small edit does not pay for deep reasoning.
+ * Older models do not accept thinkingLevel, so nothing is sent for them.
+ */
+export function thinkingConfig(model: string, effort: StructuredGenerationRequest['effort']): ThinkingConfig | undefined {
+  if (!/^gemini-3/.test(model)) return undefined;
+  return { includeThoughts: true, ...(effort ? { thinkingLevel: THINKING_LEVELS[effort] } : {}) };
 }
 
 /** Finish reasons that mean Gemini withheld the output for policy reasons. */
@@ -182,6 +197,7 @@ export class GeminiService implements LLMProvider {
           responseMimeType: 'application/json',
           responseJsonSchema: req.schema,
           maxOutputTokens: this.opts.maxOutputTokens,
+          ...(thinkingConfig(model, req.effort) ? { thinkingConfig: thinkingConfig(model, req.effort) } : {}),
           abortSignal: controller.signal,
         },
       });

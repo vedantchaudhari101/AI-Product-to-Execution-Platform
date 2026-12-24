@@ -93,18 +93,35 @@ describe('AI refinement', () => {
   });
 
   it('stores a failed proposal when the AI output is invalid, and never touches the PRD', async () => {
-    const { client, base } = await generated(() => refinementResponse({ epics: [validPrd.epics[0]] }));
+    const { client, base } = await generated(() => refinementResponse({}, { removals: [{ id: 'EP-02', reason: 'Not needed' }] }));
     const proposal = await refine(client, base, 'Remove the ordering epic');
     expect(proposal.status).toBe('failed');
     expect(proposal.error).toMatch(/failed validation/);
     expect((await client.get(base)).body.data.currentVersion).toBe(1);
   });
 
-  it('warns about removals without a reason', async () => {
-    const { client, base } = await generated(() => refinementResponse({ functionalRequirements: [validPrd.functionalRequirements[0]] }));
+  it('removes only the items the AI lists, and keeps the ones it leaves out', async () => {
+    const { client, base } = await generated(() => refinementResponse({}, { removals: [{ id: 'FR-002', reason: 'Outside the MVP' }] }));
     const proposal = await refine(client, base, 'Remove features outside the MVP scope');
     expect(proposal.status).toBe('ready');
-    expect(proposal.warnings[0]).toMatch(/FR-002/);
+    expect(proposal.warnings).toEqual([]);
+    const detail = (await client.get(`${base}/refinements/${proposal.id}`)).body.data;
+    expect(detail.proposedContent.functionalRequirements.map((r: { id: string }) => r.id)).toEqual(['FR-001']);
+  });
+
+  it('adds an external dependency with a malformed AI ID, corrects it, and persists it after accepting', async () => {
+    const newDep = { id: 'dep1', name: 'Google Maps', type: 'api', purpose: 'Delivery tracking maps', source: 'user_brief', sourceRef: 'Refinement request' };
+    const { client, base } = await generated(() => refinementResponse({ externalDependencies: [newDep as never] }));
+    const proposal = await refine(client, base, 'Add Google Maps as a dependency');
+    expect(proposal.status).toBe('ready');
+    expect(proposal.warnings.join(' ')).toMatch(/dep1 → DEP-02/);
+    expect((await client.post(`${base}/refinements/${proposal.id}/accept`)).status).toBe(200);
+    const prd = (await client.get(base)).body.data;
+    expect(prd.currentVersion).toBe(2);
+    expect(prd.content.externalDependencies.map((d: { id: string; name: string }) => [d.id, d.name])).toEqual([
+      ['DEP-01', 'Payment gateway'],
+      ['DEP-02', 'Google Maps'],
+    ]);
   });
 
   it('supersedes a proposal when the PRD changes first, and blocks concurrent refinements', async () => {
