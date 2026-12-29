@@ -27,8 +27,8 @@ export function RefinementStatusBadge({ status }: { status: RefinementStatus }) 
 function ActiveRefinement({ r, onReview }: { r: Refinement; onReview: (id: string) => void }) {
   if (r.status === 'generating') {
     return (
-      <div className="overflow-hidden rounded-2xl border-2 border-primary/20 bg-primary-soft/50" role="status" aria-live="polite">
-        <div className="relative h-2 overflow-hidden bg-primary-soft"><div className="progress-stripes absolute inset-0 animate-stripes bg-[#8b5cf6]" /></div>
+      <div className="overflow-hidden rounded-2xl border border-primary/20 bg-primary-soft/50" role="status" aria-live="polite">
+        <div className="relative h-2 overflow-hidden bg-primary-soft"><div className="progress-stripes absolute inset-0 animate-stripes bg-primary" /></div>
         <div className="p-3.5">
           <div className="flex items-center gap-2 text-sm font-medium text-primary-strong"><Loader2 className="size-4 animate-spin" /> Working on your request</div>
           <p className="mt-1 line-clamp-2 text-[13px] text-foreground/75">“{r.prompt}”</p>
@@ -42,7 +42,7 @@ function ActiveRefinement({ r, onReview }: { r: Refinement; onReview: (id: strin
     );
   }
   return (
-    <div className="rounded-2xl border-2 border-amber-200 bg-amber-50/70 p-3.5 animate-pop-in">
+    <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 animate-pop-in">
       <div className="flex items-center gap-2 text-sm font-medium text-amber-900"><Sparkles className="size-4" /> Proposed changes ready</div>
       <p className="mt-1 text-[13px] text-amber-900/80">{r.summary}</p>
       <div className="mt-2 flex flex-wrap gap-1">{r.changedSections.map((s) => <Badge key={s} variant="outline" className="bg-white/60">{SECTION_LABELS[s] ?? s}</Badge>)}</div>
@@ -51,8 +51,8 @@ function ActiveRefinement({ r, onReview }: { r: Refinement; onReview: (id: strin
   );
 }
 
-export function AssistantPanel({ projectId, prd, canEdit, onReview }: { projectId: string; prd: Prd; canEdit: boolean; onReview: (id: string) => void }) {
-  const [prompt, setPrompt] = useState('');
+export function AssistantPanel({ projectId, prd, canEdit, onReview, seed }: { projectId: string; prd: Prd; canEdit: boolean; onReview: (id: string) => void; /** Text to start the request with. */ seed?: string }) {
+  const [prompt, setPrompt] = useState(seed ?? '');
   const start = useStartRefinement(projectId);
   const history = useRefinements(projectId);
   const active = prd.activeRefinement;
@@ -73,7 +73,7 @@ export function AssistantPanel({ projectId, prd, canEdit, onReview }: { projectI
       <div className="space-y-3 p-4">
         {active && <ActiveRefinement r={active} onReview={onReview} />}
         {canEdit && !locked ? (
-          <div className="rounded-2xl border-2 border-input bg-card transition-colors focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/12">
+          <div className="rounded-2xl border border-input bg-card transition-colors focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/12">
             <label htmlFor="refine-prompt" className="sr-only">Describe the change you want</label>
             <textarea
               id="refine-prompt"
@@ -103,7 +103,7 @@ export function AssistantPanel({ projectId, prd, canEdit, onReview }: { projectI
         {canEdit && !locked && !busy && (
           <div className="flex flex-wrap gap-1.5">
             {SUGGESTED_PROMPTS.map((s) => (
-              <button key={s} type="button" onClick={() => setPrompt(s)} className="cursor-pointer rounded-full border-2 bg-card px-3 py-1 text-xs font-semibold text-muted-foreground transition-all hover:-translate-y-px hover:border-primary/40 hover:bg-pink hover:text-primary-strong active:translate-y-0">
+              <button key={s} type="button" onClick={() => setPrompt(s)} className="cursor-pointer rounded-lg border bg-card px-3 py-1.5 text-left text-[13px] font-medium text-foreground/75 transition-all hover:-translate-y-px hover:border-primary/40 hover:bg-pink hover:text-primary-strong active:translate-y-0">
                 {s}
               </button>
             ))}
@@ -115,7 +115,7 @@ export function AssistantPanel({ projectId, prd, canEdit, onReview }: { projectI
       </div>
 
       <div className="border-t px-4 pt-3 pb-4">
-        <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase"><MessageSquareText className="size-3.5" /> Previous requests</h3>
+        <h3 className="mb-2 flex items-center gap-1.5 text-[15px] font-bold text-ink"><MessageSquareText className="size-4 text-primary" /> Previous requests</h3>
         {history.data?.length ? (
           <ul className="space-y-2">
             {history.data.map((r) => (

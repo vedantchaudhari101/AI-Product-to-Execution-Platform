@@ -38,16 +38,17 @@ export function SectionNav({
   onToggleAll: () => void;
 }) {
   const active = useActiveSection(ids);
+  const at = DOC_SECTIONS.findIndex((s) => s.id === active);
   return (
     <nav aria-label="PRD sections" className="flex h-full flex-col">
-      <div className="flex items-center justify-between px-3 pt-4 pb-2">
-        <span className="text-[11px] font-bold tracking-[0.12em] text-muted-foreground uppercase">Contents</span>
+      <div className="flex items-center justify-between px-4 pt-4 pb-2">
+        <span className="font-display text-[15px] font-bold text-ink">Contents</span>
         <button type="button" onClick={onToggleAll} className="cursor-pointer rounded-lg p-1.5 text-muted-foreground hover:bg-primary-soft hover:text-primary" aria-label={allCollapsed ? 'Expand all sections' : 'Collapse all sections'} title={allCollapsed ? 'Expand all' : 'Collapse all'}>
           {allCollapsed ? <ChevronsUpDown className="size-3.5" /> : <ChevronsDownUp className="size-3.5" />}
         </button>
       </div>
-      <ol className="flex-1 space-y-px overflow-y-auto px-2 pb-6 scrollbar-thin">
-        {DOC_SECTIONS.map((s) => {
+      <ol className="flex-1 overflow-y-auto px-2 pb-4 scrollbar-thin">
+        {DOC_SECTIONS.map((s, i) => {
           const count = sectionCount(content, s.id);
           const badge =
             s.id === 'assumptions' && review.assumptions.pending > 0 ? review.assumptions.pending
@@ -55,7 +56,10 @@ export function SectionNav({
                 : null;
           const changed = highlighted?.has(s.id) || (s.id === 'personas' && highlighted?.has('targetAudience'));
           return (
-            <li key={s.id}>
+            <li key={s.id} className="relative">
+              {/* Track behind the points: filled up to the section being read. */}
+              {i > 0 && <span aria-hidden className={cn('absolute top-0 left-[19px] h-1/2 w-0.5 transition-colors duration-300', i <= at ? 'bg-primary' : 'bg-border')} />}
+              {i < DOC_SECTIONS.length - 1 && <span aria-hidden className={cn('absolute bottom-0 left-[19px] h-1/2 w-0.5 transition-colors duration-300', i < at ? 'bg-primary' : 'bg-border')} />}
               <a
                 href={`#${s.id}`}
                 onClick={(e) => {
@@ -64,17 +68,18 @@ export function SectionNav({
                 }}
                 aria-current={active === s.id ? 'location' : undefined}
                 className={cn(
-                  'group flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-[13px] font-medium text-muted-foreground transition-all hover:bg-primary-soft/60 hover:text-foreground',
-                  active === s.id && 'bg-primary-soft font-semibold text-primary-strong',
+                  'group relative flex items-center gap-2.5 rounded-xl px-1.5 py-[5px] text-[13px] font-medium text-muted-foreground transition-colors hover:text-ink',
+                  active === s.id && 'font-semibold text-ink',
                 )}
               >
                 <span
                   className={cn(
-                    'flex size-6 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground transition-all group-hover:scale-110 group-hover:bg-pink group-hover:text-primary',
-                    active === s.id && 'bg-primary text-white group-hover:bg-primary group-hover:text-white',
+                    'relative z-10 flex size-[26px] shrink-0 items-center justify-center rounded-full border bg-card transition-all duration-300 group-hover:border-primary group-hover:text-primary',
+                    i < at && 'border-primary text-primary',
+                    active === s.id && 'border-primary bg-primary text-white ring-4 ring-pink group-hover:text-white',
                   )}
                 >
-                  <s.icon className="size-3.5" strokeWidth={2.2} />
+                  <s.icon className="size-[13px]" strokeWidth={2} />
                 </span>
                 <span className="min-w-0 flex-1 truncate">{s.title}</span>
                 {changed && <span className="size-2 shrink-0 rounded-full bg-warning" title="Changed in the pending proposal" />}

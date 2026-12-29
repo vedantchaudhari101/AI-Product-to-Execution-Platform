@@ -31,7 +31,7 @@ export function validateFile(file: File): string | null {
 
 type Pending = { key: string; file: File; progress: number; error: string | null; controller: AbortController; replaces?: string };
 
-const FORMAT_TONE: Record<string, string> = { pdf: 'bg-red-50 text-red-700', docx: 'bg-sky-50 text-sky-700', doc: 'bg-indigo-50 text-indigo-700' };
+const FORMAT_TONE: Record<string, string> = { pdf: 'bg-red-50 text-red-700', docx: 'bg-primary-soft text-primary', doc: 'bg-indigo-50 text-indigo-700' };
 
 function FormatIcon({ format }: { format: string }) {
   return (

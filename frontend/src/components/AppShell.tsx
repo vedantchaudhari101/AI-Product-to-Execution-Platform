@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useMatch, useNavigate, useResolvedPath } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronsUpDown, FolderKanban, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, Settings, Sparkles, UserRound, X } from 'lucide-react';
-import { useCan, useLogout } from '@/api/hooks';
+import { Check, ChevronsUpDown, FolderKanban, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, Settings, UserRound, X } from 'lucide-react';
+import { useCan, useDashboardStats, useLogout } from '@/api/hooks';
 import { useActiveOrg, useAuthStore } from '@/stores/auth';
 import { cn, initials } from '@/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -11,7 +11,12 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { LiveBlueprint } from '@/components/blueprint/LiveBlueprint';
+import { MotionToggle } from '@/components/blueprint/MotionToggle';
+import { PlanTrack } from '@/components/blueprint/PlanTrack';
+import { ProjectGlyph } from '@/components/blueprint/ProjectGlyph';
 import { Logo } from './Logo';
+import { TopBar } from './TopBar';
 import { ROLE_LABELS } from './StatusBadge';
 
 function OrgSwitcher() {
@@ -23,7 +28,7 @@ function OrgSwitcher() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger className="group flex w-full cursor-pointer items-center gap-2.5 rounded-2xl border border-white/10 bg-white/[0.04] p-2 text-left outline-none transition-colors hover:border-white/20 hover:bg-white/[0.08] focus-visible:ring-2 focus-visible:ring-primary">
-        <div className="flex size-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#8b5cf6] to-primary font-display text-xs font-extrabold text-white shadow-[0_2px_0_0_var(--primary-strong)]">
+        <div className="flex size-9 items-center justify-center rounded-xl bg-pink font-display text-xs font-extrabold text-primary">
           {initials(active?.name ?? '?')}
         </div>
         <div className="min-w-0 flex-1">
@@ -111,28 +116,67 @@ function SideNavItem({ to, label, icon: Icon, end, onNavigate }: (typeof nav)[nu
       onClick={onNavigate}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'group relative flex items-center gap-3 rounded-2xl px-2.5 py-2 font-display text-[15px] font-bold text-white/65 transition-all duration-150 hover:bg-white/[0.06] hover:text-white',
-        active && 'bg-primary/25 text-white ring-1 ring-primary/60 ring-inset hover:bg-primary/30',
+        'group relative flex h-12 items-center gap-3.5 rounded-xl pl-1.5 text-[15px] font-medium text-white/60 outline-none transition-colors duration-200 hover:text-white focus-visible:ring-2 focus-visible:ring-pink',
+        active && 'font-semibold text-white',
       )}
     >
       <span
         className={cn(
-          'flex size-8 items-center justify-center rounded-xl bg-white/[0.06] text-white/70 transition-all duration-200 group-hover:scale-105 group-hover:bg-white/10 group-hover:text-white',
-          active && 'bg-primary text-white shadow-[0_3px_0_0_var(--primary-strong)] group-hover:bg-primary',
+          'relative z-10 flex size-9 items-center justify-center rounded-full border border-white/15 bg-ink text-white/60 transition-all duration-300 group-hover:border-pink/50 group-hover:text-pink',
+          active && 'border-transparent bg-primary text-white ring-4 ring-primary/30 group-hover:text-white',
         )}
       >
-        <Icon className="size-[18px]" strokeWidth={2.2} />
+        <Icon className="size-[17px]" strokeWidth={2} />
       </span>
       {label}
-      {active && <span className="ml-auto size-1.5 rounded-full bg-pink-strong" aria-hidden />}
     </NavLink>
+  );
+}
+
+/** Main navigation drawn as stops on one line, with a marker that slides to the current stop. */
+function SideNav({ onNavigate }: { onNavigate?: () => void }) {
+  const states = [useIsActive('/', true), useIsActive('/projects', false), useIsActive('/settings', false)];
+  const at = states.indexOf(true);
+  return (
+    <nav className="relative" aria-label="Main">
+      <span aria-hidden className="absolute top-6 bottom-6 left-[23px] w-0.5 rounded-full bg-white/12" />
+      {at >= 0 && (
+        <span aria-hidden className="absolute inset-x-0 top-0 h-12 rounded-2xl bg-white/[0.07] transition-transform duration-500 ease-[cubic-bezier(0.34,1.3,0.64,1)]" style={{ transform: `translateY(${at * 48}px)` }} />
+      )}
+      {nav.map((n) => <SideNavItem key={n.to} {...n} onNavigate={onNavigate} />)}
+    </nav>
+  );
+}
+
+/** The latest plans, one click away, each with its progress. */
+function RecentPlans({ onNavigate }: { onNavigate?: () => void }) {
+  const { data } = useDashboardStats();
+  const recent = data?.recentProjects.slice(0, 3) ?? [];
+  if (!recent.length) return null;
+  return (
+    <section aria-label="Recent plans">
+      <h2 className="mb-1.5 px-2 font-sans text-[13px] font-medium tracking-normal text-white/60">Recent plans</h2>
+      <ul>
+        {recent.map((p) => (
+          <li key={p.id}>
+            <Link to={p.prd.generationStatus === 'not_started' ? `/projects/${p.id}` : `/projects/${p.id}/prd`} onClick={onNavigate} className="flex items-center gap-3 rounded-xl px-2 py-2 outline-none transition-colors hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-pink">
+              <ProjectGlyph id={p.id} className="size-8" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13px] font-medium text-white/85">{p.name}</span>
+                <PlanTrack project={p} inverted compact className="mt-1.5 max-w-28" />
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
 function Sidebar({ onNavigate, onCollapse }: { onNavigate?: () => void; onCollapse?: () => void }) {
   const can = useCan();
   return (
-    <div className="flex h-full flex-col gap-5 p-4">
+    <div className="flex h-full flex-col gap-5 overflow-y-auto p-4 scrollbar-thin">
       <div className="flex items-center justify-between px-1 pt-1">
         <Link to="/" onClick={onNavigate} className="rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-primary">
           <Logo inverted />
@@ -151,18 +195,10 @@ function Sidebar({ onNavigate, onCollapse }: { onNavigate?: () => void; onCollap
           </Link>
         </Button>
       )}
-      <nav className="grid gap-1" aria-label="Main">
-        <div className="px-2.5 pb-1 text-[11px] font-bold tracking-[0.12em] text-white/35 uppercase">Workspace</div>
-        {nav.map((n) => (
-          <SideNavItem key={n.to} {...n} onNavigate={onNavigate} />
-        ))}
-      </nav>
+      <SideNav onNavigate={onNavigate} />
       <div className="mt-auto grid gap-3">
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-primary/35 to-primary/10 p-3.5 ring-1 ring-white/10">
-          <Sparkles className="absolute -top-1 -right-1 size-12 text-white/10 animate-spin-slow" />
-          <div className="font-display text-sm font-extrabold text-white">Brief → PRD</div>
-          <p className="mt-0.5 text-xs leading-relaxed text-white/60">Write a brief or upload a spec, and the AI drafts a reviewable PRD.</p>
-        </div>
+        <RecentPlans onNavigate={onNavigate} />
+        <div className="h-px bg-white/10" />
         <UserMenu />
       </div>
     </div>
@@ -202,7 +238,7 @@ function SidebarRail({ onExpand }: { onExpand: () => void }) {
       <Link to="/" aria-label="Dashboard"><Logo withText={false} inverted /></Link>
       <Tooltip>
         <TooltipTrigger asChild>
-          <div className="flex size-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#8b5cf6] to-primary font-display text-[11px] font-extrabold text-white">{initials(active?.name ?? '?')}</div>
+          <div className="flex size-9 items-center justify-center rounded-xl bg-pink font-display text-[11px] font-extrabold text-primary">{initials(active?.name ?? '?')}</div>
         </TooltipTrigger>
         <TooltipContent side="right">{active?.name}</TooltipContent>
       </Tooltip>
@@ -251,40 +287,49 @@ export function AppShell() {
   };
   return (
     <div
-      className={cn('min-h-screen bg-background lg:grid', collapsed ? 'lg:grid-cols-[68px_1fr]' : 'lg:grid-cols-[272px_1fr]')}
-      style={{ '--sidebar-w': collapsed ? '68px' : '272px' } as React.CSSProperties}
+      className={cn('relative isolate min-h-screen lg:grid', collapsed ? 'lg:grid-cols-[84px_minmax(0,1fr)]' : 'lg:grid-cols-[280px_minmax(0,1fr)]')}
+      style={{ '--sidebar-w': collapsed ? '84px' : '280px' } as React.CSSProperties}
     >
-      <aside className="z-30 hidden bg-sidebar lg:block">
-        <div className="sticky top-0 h-screen">
-          {collapsed ? <SidebarRail onExpand={() => setCollapsed(false)} /> : <Sidebar onCollapse={() => setCollapsed(true)} />}
+      <LiveBlueprint className="fixed -z-10" />
+      <aside className="z-30 hidden lg:block">
+        <div className="sticky top-0 h-screen p-3 pr-0">
+          <div className="ink-slab h-full overflow-hidden rounded-[24px] shadow-slab">
+            {collapsed ? <SidebarRail onExpand={() => setCollapsed(false)} /> : <Sidebar onCollapse={() => setCollapsed(true)} />}
+          </div>
         </div>
       </aside>
-      <header className="sticky top-0 z-30 flex h-[60px] items-center justify-between bg-sidebar px-4 text-white shadow-header lg:hidden">
+      <header className="ink-slab sticky top-0 z-30 flex h-[60px] items-center justify-between px-4 shadow-header lg:hidden">
         <Link to="/"><Logo inverted /></Link>
-        <Button variant="ghost" size="icon" onClick={() => setOpen(true)} aria-label="Open menu" className="text-white/80 hover:bg-white/10 hover:text-white">
-          <Menu />
-        </Button>
+        <div className="flex items-center gap-1">
+          <MotionToggle className="text-white/60 hover:bg-white/10 hover:text-white" />
+          <Button variant="ghost" size="icon" onClick={() => setOpen(true)} aria-label="Open menu" className="text-white/80 hover:bg-white/10 hover:text-white">
+            <Menu />
+          </Button>
+        </div>
       </header>
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <div className="absolute inset-0 bg-ink/45 backdrop-blur-[2px] animate-fade-in" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-72 bg-sidebar shadow-2xl animate-slide-in-right">
-            <button className="absolute top-4 right-4 cursor-pointer rounded-lg p-1.5 text-white/60 hover:bg-white/10 hover:text-white" onClick={() => setOpen(false)} aria-label="Close menu">
+          <aside className="ink-slab absolute inset-y-0 left-0 w-72 shadow-2xl animate-slide-in-left">
+            <button className="absolute top-4 right-4 z-10 cursor-pointer rounded-lg p-1.5 text-white/60 hover:bg-white/10 hover:text-white" onClick={() => setOpen(false)} aria-label="Close menu">
               <X className="size-4" />
             </button>
             <Sidebar onNavigate={() => setOpen(false)} />
           </aside>
         </div>
       )}
-      <main className="min-w-0">
+      <div className="min-w-0">
         {workspace ? (
           <Outlet />
         ) : (
-          <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
-            <Outlet />
-          </div>
+          <>
+            <TopBar />
+            <main className="mx-auto w-full max-w-[1240px] px-4 pt-6 pb-16 sm:px-6 lg:px-10 lg:pt-4">
+              <Outlet />
+            </main>
+          </>
         )}
-      </main>
+      </div>
     </div>
   );
 }

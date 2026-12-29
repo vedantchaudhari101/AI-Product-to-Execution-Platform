@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import {
   AlertTriangle, ArrowLeft, Braces, CheckCircle2, ChevronRight, FileText, History, Lightbulb, Lock, MessageCircleQuestion, MoreHorizontal, PanelRightClose,
-  PanelRightOpen, RefreshCw, RotateCcw, Sparkles, X,
+  PanelRightOpen, RefreshCw, Rocket, RotateCcw, Sparkles, X,
 } from 'lucide-react';
 import { useAIStatus, useApprovePrd, useCan, useGeneratePrd, usePrd, useProject, useReopenPrd, useRestoreVersion, useSubmitAnswers } from '@/api/hooks';
 import type { Prd } from '@/api/types';
 import { ApiError, errorMessage } from '@/lib/api';
 import { cn, formatDate, timeAgo } from '@/lib/utils';
 import { useMediaQuery } from '@/lib/useMediaQuery';
+import { pulseBlueprint, useAmbientStore } from '@/stores/ambient';
+import { MotionToggle } from '@/components/blueprint/MotionToggle';
 import { EmptyState } from '@/components/EmptyState';
 import { PrdStatusBadge } from '@/components/StatusBadge';
 import { Badge } from '@/components/ui/badge';
@@ -23,27 +25,34 @@ import { SourceLegend } from '@/components/workspace/atoms';
 import { PrdDocumentView } from '@/components/workspace/PrdDocumentView';
 import { SectionNav } from '@/components/workspace/SectionNav';
 import { AssistantPanel } from '@/components/workspace/AssistantPanel';
-import { AssumptionsPanel } from '@/components/workspace/AssumptionsPanel';
+import { AssumptionsBoard, AssumptionsPanel } from '@/components/workspace/AssumptionsPanel';
 import { QuestionsPanel, useQuestionDrafts } from '@/components/workspace/QuestionsPanel';
 import { HistoryPanel } from '@/components/workspace/HistoryPanel';
 import { ProposalReviewDialog } from '@/components/workspace/ProposalReviewDialog';
 import { AdvancedEditDialog, CompareDialog, VersionViewDialog } from '@/components/workspace/VersionDialogs';
+import { RecommendationsView } from '@/components/workspace/RecommendationsView';
 import { DOC_SECTIONS } from '@/components/workspace/meta';
 import { GenerationProgress } from '@/components/workspace/GenerationProgress';
 
 type PanelTab = 'assistant' | 'assumptions' | 'questions' | 'history';
+type View = 'document' | 'assumptions' | 'recommendations';
+const VIEWS: { id: View; label: string; icon: typeof Sparkles }[] = [
+  { id: 'document', label: 'Document', icon: FileText },
+  { id: 'assumptions', label: 'Assumptions', icon: Lightbulb },
+  { id: 'recommendations', label: 'Recommendations', icon: Rocket },
+];
 
 /** Submit answers + decisions to the AI. Shared by the assumptions and questions panels. */
-function ApplyFooter({ prd, onSubmit, pending }: { prd: Prd; onSubmit: () => void; pending: boolean }) {
+function ApplyFooter({ prd, onSubmit, pending, wide = false }: { prd: Prd; onSubmit: () => void; pending: boolean; wide?: boolean }) {
   const s = prd.reviewSummary;
   const missingRequired = s.questions.required - s.questions.requiredAnswered;
   const busy = prd.activeRefinement?.status === 'generating';
   return (
-    <div className="border-t bg-card/95 p-3 backdrop-blur">
-      <Button className="w-full" onClick={onSubmit} loading={pending} disabled={busy || prd.approvalStatus === 'approved'}>
+    <div className={cn('bg-card/95 p-3 backdrop-blur', wide ? 'flex items-center gap-4 max-sm:flex-col sm:flex-row-reverse sm:pl-6' : 'border-t')}>
+      <Button className={cn(wide ? 'max-sm:w-full' : 'w-full')} onClick={onSubmit} loading={pending} disabled={busy || prd.approvalStatus === 'approved'}>
         <Sparkles /> Update PRD with answers and decisions
       </Button>
-      <p className="mt-1.5 text-center text-[11px] text-muted-foreground">
+      <p className={cn('text-muted-foreground', wide ? 'flex-1 text-sm' : 'mt-1.5 text-center text-xs')}>
         {busy ? 'An AI request is already running.' : missingRequired > 0 ? `${missingRequired} required question${missingRequired === 1 ? '' : 's'} still unanswered.` : 'You will review the proposed changes before they are saved.'}
       </p>
     </div>
@@ -65,7 +74,11 @@ export function PrdPage() {
   const wide = useMediaQuery('(min-width: 1400px)');
   const showToc = useMediaQuery('(min-width: 1024px)');
   const [panelOpen, setPanelOpen] = useState<boolean | null>(null);
-  const isPanelOpen = panelOpen ?? wide;
+  const [params, setParams] = useSearchParams();
+  const view = VIEWS.find((v) => v.id === params.get('view'))?.id ?? 'document';
+  // Beside the document the panel is open by default; the focused views start with the full width.
+  const isPanelOpen = panelOpen ?? (wide && view === 'document');
+  const [seed, setSeed] = useState({ text: '', n: 0 });
   const [tab, setTab] = useState<PanelTab>('assistant');
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [reviewId, setReviewId] = useState<string | null>(null);
@@ -77,6 +90,12 @@ export function PrdPage() {
   const [missing, setMissing] = useState<Set<string>>(new Set());
 
   const prd = prdQ.data;
+  // The background works harder while the AI does.
+  const aiBusy = prd?.generationStatus === 'generating' || prd?.activeRefinement?.status === 'generating';
+  useEffect(() => {
+    useAmbientStore.getState().setEnergy(aiBusy ? 3 : 1);
+    return () => useAmbientStore.getState().setEnergy(1);
+  }, [aiBusy]);
   const drafts = useQuestionDrafts(prd ?? ({ questionAnswers: [], content: null } as unknown as Prd));
   const highlighted = prd?.activeRefinement?.status === 'ready' ? new Set<string>(prd.activeRefinement.changedSections) : undefined;
 
@@ -105,6 +124,23 @@ export function PrdPage() {
   const openPanel = (t: PanelTab) => {
     setTab(t);
     setPanelOpen(true);
+  };
+  const goTo = (v: View) => {
+    setParams(v === 'document' ? {} : { view: v });
+    setPanelOpen(null);
+    // The board already shows the assumptions, so the panel shouldn't repeat them.
+    if (v === 'assumptions' && tab === 'assumptions') setTab('assistant');
+    window.scrollTo({ top: 0 });
+  };
+  const openInDocument = (anchor: string) => {
+    goTo('document');
+    setCollapsed(new Set());
+    // Wait for the document to render before looking for the item.
+    setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
+  };
+  const askAssistant = (text: string) => {
+    setSeed((s) => ({ text, n: s.n + 1 }));
+    openPanel('assistant');
   };
   const jump = (sectionId: string) => {
     setCollapsed((c) => {
@@ -146,7 +182,7 @@ export function PrdPage() {
 
   const panel = content && (
     <div className="@container flex h-full min-w-0 flex-col bg-card">
-      <div className="flex min-w-0 items-center gap-0.5 border-b px-2 pt-2" role="tablist" aria-label="Workspace panel">
+      <div className="flex min-w-0 items-center gap-0.5 border-b px-2 pt-1.5" role="tablist" aria-label="Workspace panel">
         {tabs.map((t) => (
           <button
             key={t.id}
@@ -162,7 +198,7 @@ export function PrdPage() {
           >
             <t.icon className="size-3.5" />
             <span className={cn(tab !== t.id && '@max-[520px]:hidden')}>{t.label}</span>
-            {t.badge ? <span className="rounded-full bg-amber-100 px-1.5 text-[10px] font-bold text-amber-800">{t.badge}</span> : null}
+            {t.badge ? <span className="rounded-md bg-amber-100 px-1.5 text-[11px] font-semibold text-amber-800 tabular-nums">{t.badge}</span> : null}
           </button>
         ))}
         <button type="button" onClick={() => setPanelOpen(false)} className="ml-auto cursor-pointer rounded p-1.5 text-muted-foreground hover:bg-muted" aria-label="Close panel">
@@ -170,7 +206,7 @@ export function PrdPage() {
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin" role="tabpanel">
-        {tab === 'assistant' && <AssistantPanel projectId={id} prd={prd} canEdit={can('prd:edit')} onReview={setReviewId} />}
+        {tab === 'assistant' && <AssistantPanel key={seed.n} seed={seed.text} projectId={id} prd={prd} canEdit={can('prd:edit')} onReview={setReviewId} />}
         {tab === 'assumptions' && <AssumptionsPanel projectId={id} prd={prd} canEdit={canEdit} footer={footer} />}
         {tab === 'questions' && <QuestionsPanel projectId={id} prd={prd} canEdit={canEdit} state={drafts} missing={missing} footer={footer} />}
         {tab === 'history' && (
@@ -189,7 +225,7 @@ export function PrdPage() {
   );
 
   const header = (
-    <header className="sticky top-0 z-20 border-b bg-card/95 shadow-header backdrop-blur-md max-lg:top-[60px]">
+    <header className="sticky top-0 z-20 bg-white/90 shadow-header backdrop-blur-md max-lg:top-[60px] max-sm:static">
       <div className="flex min-h-[68px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 lg:px-6">
         <div className="w-full min-w-0 sm:w-auto sm:flex-1">
           <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
@@ -199,19 +235,35 @@ export function PrdPage() {
             <ChevronRight className="size-3" />
             <span className="font-semibold text-primary">PRD</span>
           </nav>
-          <div className="mt-0.5 flex flex-wrap items-center gap-2">
-            <h1 className="truncate text-xl font-extrabold tracking-tight text-ink">{content ? `${content.productName} — Product Requirements` : 'Product Requirements Document'}</h1>
+          <div className="mt-0.5 flex items-center gap-2 max-sm:flex-wrap">
+            <h1 className="truncate text-xl font-extrabold tracking-[-0.025em] text-ink">{content ? <>{content.productName} <span className="font-medium text-muted-foreground max-xl:sr-only">Product Requirements</span></> : 'Product Requirements Document'}</h1>
             {content && <Badge variant="outline" className="font-mono">v{prd.currentVersion}</Badge>}
-            <PrdStatusBadge generation={prd.generationStatus} approval={prd.approvalStatus} />
+            <span className="inline-flex sm:max-xl:hidden"><PrdStatusBadge generation={prd.generationStatus} approval={prd.approvalStatus} /></span>
           </div>
         </div>
         {content && (
+          <nav aria-label="PRD views" className="flex items-center gap-0.5 rounded-2xl bg-muted p-1 max-sm:w-full">
+            {VIEWS.map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                aria-current={view === v.id ? 'page' : undefined}
+                onClick={() => goTo(v.id)}
+                className={cn('inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-semibold whitespace-nowrap outline-none transition-all duration-200 focus-visible:ring-2 focus-visible:ring-primary max-sm:flex-1 max-sm:px-1.5 max-sm:text-[13px]', view === v.id ? 'bg-card text-primary shadow-soft' : 'text-muted-foreground hover:text-foreground')}
+              >
+                <v.icon className="size-4 max-xl:hidden" /> {v.label}
+                {v.id === 'assumptions' && s.assumptions.pending > 0 && <span aria-label={`${s.assumptions.pending} pending`} className="rounded-md bg-amber-100 px-1.5 text-xs font-semibold text-amber-800 tabular-nums">{s.assumptions.pending}</span>}
+              </button>
+            ))}
+          </nav>
+        )}
+        {content && (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="hidden text-xs text-muted-foreground xl:inline">
+            <span className="hidden text-[13px] text-muted-foreground min-[1500px]:inline">
               {approved ? `Approved ${formatDate(prd.approvedAt)}` : `Updated ${timeAgo(prd.updatedAt)}`}
             </span>
             {!isPanelOpen && (
-              <Button variant="outline" size="sm" onClick={() => openPanel('assistant')}><PanelRightOpen /> AI assistant</Button>
+              <Button variant="outline" size="sm" onClick={() => openPanel('assistant')}><PanelRightOpen /> <span className="sm:max-xl:sr-only">AI assistant</span></Button>
             )}
             {approved ? (
               can('prd:approve') && <Button variant="outline" size="sm" onClick={() => setConfirm('reopen')}><RotateCcw /> Reopen</Button>
@@ -234,6 +286,7 @@ export function PrdPage() {
                 )}
               </DropdownMenuContent>
             </DropdownMenu>
+            <MotionToggle className="max-lg:hidden" />
           </div>
         )}
       </div>
@@ -241,16 +294,16 @@ export function PrdPage() {
   );
 
   const banners = (
-    <div className="space-y-3">
+    <div className="mb-6 space-y-3 empty:hidden">
       {prd.generationStatus === 'failed' && (
-        <div className="flex flex-col gap-3 rounded-2xl border-2 border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900 sm:flex-row sm:items-center">
+        <div className="flex flex-col gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900 sm:flex-row sm:items-center">
           <AlertTriangle className="size-4 shrink-0" />
           <div className="flex-1"><span className="font-medium">PRD generation failed.</span> {prd.generationError}{content && ' The previous version is still shown.'}</div>
           {can('prd:generate') && !approved && <Button size="sm" variant="outline" onClick={runGenerate} loading={generate.isPending}><RefreshCw /> Try again</Button>}
         </div>
       )}
       {approved && (
-        <div className="flex items-center gap-3 rounded-2xl border-2 border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+        <div className="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
           <Lock className="size-4 shrink-0" /> Approved and read-only (version {prd.approvedVersion}). This is the agreed baseline for engineering planning.
         </div>
       )}
@@ -261,7 +314,7 @@ export function PrdPage() {
         </div>
       )}
       {prd.activeRefinement?.status === 'ready' && (
-        <div className="flex flex-col gap-3 rounded-2xl border-2 border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 sm:flex-row sm:items-center animate-pop-in">
+        <div className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 sm:flex-row sm:items-center animate-pop-in">
           <Sparkles className="size-4 shrink-0 text-amber-600" />
           <div className="flex-1">
             <span className="font-medium">The AI proposed changes to {prd.activeRefinement.changedSections.length} section{prd.activeRefinement.changedSections.length === 1 ? '' : 's'}.</span>{' '}
@@ -271,7 +324,7 @@ export function PrdPage() {
         </div>
       )}
       {prd.activeRefinement?.status === 'generating' && (
-        <div className="flex items-center gap-3 rounded-2xl border-2 border-primary/20 bg-primary-soft/60 px-4 py-3 text-sm text-primary-strong" role="status">
+        <div className="flex items-center gap-3 rounded-2xl border border-primary/20 bg-primary-soft/60 px-4 py-3 text-sm text-primary-strong" role="status">
           <Sparkles className="size-4 animate-pulse" /> The AI is working on “{prd.activeRefinement.prompt}”. You can keep reading.
         </div>
       )}
@@ -314,9 +367,16 @@ export function PrdPage() {
   return (
     <div className="animate-fade-in">
       {header}
-      <div className={cn('grid', showToc ? 'lg:grid-cols-[230px_minmax(0,1fr)]' : '', wide && isPanelOpen && 'lg:grid-cols-[230px_minmax(0,1fr)_400px]')}>
-        {showToc && (
-          <aside className="sticky top-[69px] hidden h-[calc(100vh-69px)] border-r bg-card lg:block">
+      <div
+        className={cn(
+          'grid',
+          view === 'document' && showToc && 'lg:grid-cols-[252px_minmax(0,1fr)]',
+          wide && isPanelOpen && (view === 'document' ? 'lg:grid-cols-[252px_minmax(0,1fr)_420px]' : 'lg:grid-cols-[minmax(0,1fr)_420px]'),
+        )}
+      >
+        {view === 'document' && showToc && (
+          <aside className="sticky top-[69px] hidden h-[calc(100vh-69px)] py-4 pl-4 lg:block">
+           <div className="h-full overflow-hidden rounded-[20px] border bg-card shadow-soft">
             <SectionNav
               content={content}
               review={s}
@@ -325,38 +385,56 @@ export function PrdPage() {
               allCollapsed={collapsed.size === DOC_SECTIONS.length}
               onToggleAll={() => setCollapsed((c) => (c.size === DOC_SECTIONS.length ? new Set() : new Set(DOC_SECTIONS.map((d) => d.id))))}
             />
+           </div>
           </aside>
         )}
 
-        <main className="min-w-0 bg-canvas px-3 pt-6 pb-24 sm:px-6 lg:px-10">
-          <article className="mx-auto max-w-[860px] rounded-3xl border bg-card px-5 pt-7 pb-4 shadow-soft sm:px-10">
+        {view !== 'document' && (
+          <main className="min-w-0 animate-fade-in">
+            <div className="mx-auto max-w-[1240px] px-4 pt-6 empty:hidden sm:px-6 lg:px-10">{banners}</div>
+            {view === 'assumptions' && <AssumptionsBoard projectId={id} prd={prd} canEdit={canEdit} footer={canEdit ? <ApplyFooter wide prd={prd} onSubmit={doSubmitAnswers} pending={submitAnswers.isPending} /> : undefined} />}
+            {view === 'recommendations' && <RecommendationsView content={content} canAsk={canEdit} onOpen={openInDocument} onAsk={askAssistant} />}
+          </main>
+        )}
+        {view === 'document' && <main className="min-w-0 px-3 pt-4 pb-24 sm:px-5">
+          <article className="mx-auto max-w-[880px] rounded-[28px] border bg-card px-5 pt-6 pb-6 shadow-soft sm:px-9">
             {banners}
-            <div className="mt-6 mb-2">
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-pink px-3 py-1 text-[11px] font-bold tracking-wider text-primary uppercase"><FileText className="size-3.5" /> Product Requirements Document</div>
-              <h2 className="mt-3 text-4xl font-extrabold tracking-tight text-ink">{content.productName}</h2>
-              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
-                <span>Version {prd.currentVersion}</span>
-                <span>{content.functionalRequirements.length} requirements · {content.userStories.length} stories · {content.epics.length} epics · {content.userJourneys.length} journeys · {content.workflows.length} workflows</span>
-                {prd.aiModel && <span>Generated with {prd.aiModel}</span>}
-              </div>
-              {prd.sources.length > 0 && (
-                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[12px] text-muted-foreground">
-                  <FileText className="size-3.5" /> Built from your brief and {prd.sources.map((d) => d.name + (d.truncated ? ' (partly)' : '')).join(', ')}
+            <div className="mb-8">
+              <h2 className="mt-2 text-[44px] leading-[1.02] font-extrabold tracking-[-0.04em] text-ink sm:text-[60px]">{content.productName}</h2>
+              {/* Title block, as on an engineering drawing: what this sheet is, which revision, and how much it holds. */}
+              <dl className="mt-6 grid grid-cols-3 overflow-hidden rounded-2xl border text-sm sm:grid-cols-6 [&>div]:-mt-px [&>div]:-ml-px [&>div]:border-t [&>div]:border-l [&>div]:px-3.5 [&>div]:py-3">
+                {([
+                  ['Version', prd.currentVersion],
+                  ['Requirements', content.functionalRequirements.length],
+                  ['Stories', content.userStories.length],
+                  ['Epics', content.epics.length],
+                  ['Journeys', content.userJourneys.length],
+                  ['Workflows', content.workflows.length],
+                ] as const).map(([label, value]) => (
+                  <div key={label}>
+                    <dt className="text-xs text-muted-foreground">{label}</dt>
+                    <dd className="font-display text-2xl leading-tight font-extrabold text-ink tabular-nums">{value}</dd>
+                  </div>
+                ))}
+                <div className="col-span-3 bg-canvas text-[13px] text-muted-foreground sm:col-span-6">
+                  {prd.aiModel && <>Drafted with {prd.aiModel}. </>}
+                  {prd.sources.length > 0 && <>Built from your brief and {prd.sources.map((d) => d.name + (d.truncated ? ' (partly)' : '')).join(', ')}. </>}
+                  {approved ? `Approved ${formatDate(prd.approvedAt)}.` : `Updated ${timeAgo(prd.updatedAt)}.`}
                 </div>
-              )}
-              <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                <button type="button" onClick={() => openPanel('assumptions')} className="group flex cursor-pointer items-center gap-3 rounded-2xl border-2 bg-card px-3.5 py-3 text-left shadow-[0_3px_0_0_var(--border)] transition-all hover:-translate-y-0.5 hover:border-primary/40 active:translate-y-0.5 active:shadow-none">
-                  <span className="flex size-9 items-center justify-center rounded-xl bg-pink text-primary transition-transform group-hover:-rotate-6"><Lightbulb className="size-[18px]" /></span>
-                  <span className="flex-1 text-[13px]"><span className="font-display text-[15px] font-extrabold">{s.assumptions.pending} assumption{s.assumptions.pending === 1 ? '' : 's'} to review</span><span className="block text-xs text-muted-foreground">{s.assumptions.confirmed} confirmed · {s.assumptions.rejected} rejected</span></span>
-                  <ChevronRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
-                </button>
-                <button type="button" onClick={() => openPanel('questions')} className="group flex cursor-pointer items-center gap-3 rounded-2xl border-2 bg-card px-3.5 py-3 text-left shadow-[0_3px_0_0_var(--border)] transition-all hover:-translate-y-0.5 hover:border-primary/40 active:translate-y-0.5 active:shadow-none">
-                  <span className="flex size-9 items-center justify-center rounded-xl bg-amber-100 text-amber-700 transition-transform group-hover:-rotate-6"><MessageCircleQuestion className="size-[18px]" /></span>
-                  <span className="flex-1 text-[13px]"><span className="font-display text-[15px] font-extrabold">{openQuestions} question{openQuestions === 1 ? '' : 's'} to answer</span><span className="block text-xs text-muted-foreground">{s.questions.requiredAnswered}/{s.questions.required} required answered</span></span>
-                  <ChevronRight className="size-4 text-muted-foreground" />
-                </button>
+              </dl>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                {([
+                  { t: 'assumptions', icon: Lightbulb, tone: 'bg-pink text-primary', title: `${s.assumptions.pending} assumption${s.assumptions.pending === 1 ? '' : 's'} to review`, sub: `${s.assumptions.confirmed} confirmed, ${s.assumptions.rejected} rejected` },
+                  { t: 'questions', icon: MessageCircleQuestion, tone: 'bg-amber-100 text-amber-800', title: `${openQuestions} question${openQuestions === 1 ? '' : 's'} to answer`, sub: `${s.questions.requiredAnswered} of ${s.questions.required} required answered` },
+                ] as const).map((c) => (
+                  <button key={c.t} type="button" onClick={() => openPanel(c.t)} className="group flex cursor-pointer items-center gap-3.5 rounded-2xl border bg-card px-4 py-3.5 text-left outline-none transition-[translate,box-shadow,border-color] duration-300 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-lift focus-visible:ring-4 focus-visible:ring-primary/25">
+                    <span className={cn('flex size-10 items-center justify-center rounded-full', c.tone)}><c.icon className="size-[18px]" /></span>
+                    <span className="flex-1"><span className="block font-display text-[17px] leading-tight font-extrabold">{c.title}</span><span className="block text-[13px] text-muted-foreground">{c.sub}</span></span>
+                    <ChevronRight className="size-4 text-muted-foreground transition-transform duration-300 group-hover:translate-x-1" />
+                  </button>
+                ))}
               </div>
-              <div className="mt-4"><SourceLegend /></div>
+              <div className="mt-5"><SourceLegend /></div>
             </div>
             <PrdDocumentView
               content={content}
@@ -368,10 +446,10 @@ export function PrdPage() {
               onOpenPanel={openPanel}
             />
           </article>
-        </main>
+        </main>}
 
         {wide && isPanelOpen && (
-          <aside className="sticky top-[69px] h-[calc(100vh-69px)] min-w-0 border-l animate-slide-in-right">{panel}</aside>
+          <aside className="sticky top-[69px] h-[calc(100vh-69px)] min-w-0 py-4 pr-4 animate-slide-in-right"><div className="h-full overflow-hidden rounded-[20px] border shadow-soft">{panel}</div></aside>
         )}
       </div>
 
@@ -416,7 +494,7 @@ export function PrdPage() {
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
-                if (confirm === 'approve') approve.mutate(undefined, { onSuccess: () => toast.success('PRD approved'), onError: (e) => toast.error(errorMessage(e)) });
+                if (confirm === 'approve') approve.mutate(undefined, { onSuccess: () => { toast.success('PRD approved'); pulseBlueprint(); }, onError: (e) => toast.error(errorMessage(e)) });
                 if (confirm === 'reopen') reopen.mutate(undefined, { onSuccess: () => toast.success('PRD reopened'), onError: (e) => toast.error(errorMessage(e)) });
                 if (confirm === 'regenerate') runGenerate();
               }}
