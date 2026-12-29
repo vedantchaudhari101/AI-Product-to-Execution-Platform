@@ -1,37 +1,25 @@
+import { useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowRight, CheckCircle2, Clock, FileCheck2, FolderKanban, Lightbulb, MessageCircleQuestion, Plus, Rocket, Sparkles } from 'lucide-react';
+import { ArrowRight, CheckCircle2, ClipboardCheck, FileCheck2, Lightbulb, Loader2, MessageCircleQuestion, PenLine, Plus, Sparkles, TriangleAlert } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useAIStatus, useCan, useDashboardStats } from '@/api/hooks';
-import type { Project } from '@/api/types';
+import type { DashboardStats, Project } from '@/api/types';
 import { useActiveOrg, useAuthStore } from '@/stores/auth';
+import { byUrgency, isStuck, openReviewItems, PLAN_STAGES, stageOf, type PlanStage } from '@/lib/projectStage';
 import { cn, timeAgo } from '@/lib/utils';
-import { PageHeader } from '@/components/PageHeader';
-import { ProjectList, ReviewProgress } from '@/components/ProjectList';
-import { PrdStatusBadge, ProjectStatusBadge } from '@/components/StatusBadge';
+import { ProjectList } from '@/components/ProjectList';
+import { ProjectStatusBadge } from '@/components/StatusBadge';
+import { PlanTrack } from '@/components/blueprint/PlanTrack';
+import { ProjectGlyph } from '@/components/blueprint/ProjectGlyph';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-
-function StatCard({ label, value, icon: Icon, tone, loading, hint, delay = 0 }: { label: string; value?: number; icon: LucideIcon; tone: string; loading: boolean; hint?: string; delay?: number }) {
-  return (
-    <Card className="group animate-pop-in transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lift" style={{ animationDelay: `${delay}ms` }}>
-      <CardContent className="flex items-start justify-between p-5">
-        <div>
-          <div className="text-[13px] font-semibold text-muted-foreground">{label}</div>
-          {loading ? <Skeleton className="mt-2 h-9 w-12" /> : <div className="mt-1 font-display text-4xl font-extrabold tracking-tight text-ink tabular-nums">{value ?? 0}</div>}
-          {hint && <div className="mt-0.5 text-xs text-muted-foreground">{hint}</div>}
-        </div>
-        <div className={cn('flex size-11 items-center justify-center rounded-2xl transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-6', tone)}><Icon className="size-5" strokeWidth={2.2} /></div>
-      </CardContent>
-    </Card>
-  );
-}
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 export function AiNotConfiguredBanner() {
   const { data } = useAIStatus();
   if (!data || data.configured) return null;
   return (
-    <div className="mb-6 flex items-start gap-3 rounded-2xl border-2 border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+    <div className="mb-6 flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
       <Sparkles className="mt-0.5 size-4 shrink-0" />
       <div>
         <span className="font-medium">AI generation is not configured.</span> You can create projects, write briefs and upload documents, but PRD generation needs
@@ -41,71 +29,189 @@ export function AiNotConfiguredBanner() {
   );
 }
 
-/** Where PRDs stand across the organization, as one stacked bar. */
-function PipelineBar({ t }: { t: { total: number; generating: number; failed: number; awaitingApproval: number; approved: number } }) {
-  const noPrd = Math.max(0, t.total - t.generating - t.failed - t.awaitingApproval - t.approved);
-  const parts = [
-    { label: 'No PRD yet', value: noPrd, color: 'bg-border-strong' },
-    { label: 'Generating', value: t.generating, color: 'bg-[#a78bfa]' },
-    { label: 'Failed', value: t.failed, color: 'bg-destructive' },
-    { label: 'In review', value: t.awaitingApproval, color: 'bg-warning' },
-    { label: 'Approved', value: t.approved, color: 'bg-success' },
-  ];
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** One sentence that says what the numbers mean today. */
+function headline(t: DashboardStats['totals'] | undefined) {
+  if (!t) return 'Checking where your plans stand.';
+  if (t.total === 0) return 'Start with a rough idea. It leaves here as an approved, buildable plan.';
+  const bits: string[] = [];
+  if (t.failed) bits.push(`${plural(t.failed, 'draft')} failed`);
+  if (t.awaitingApproval) bits.push(`${plural(t.awaitingApproval, 'PRD')} ${t.awaitingApproval === 1 ? 'is' : 'are'} waiting for review`);
+  if (t.generating) bits.push(`${plural(t.generating, 'PRD')} ${t.generating === 1 ? 'is' : 'are'} being drafted`);
+  if (!bits.length) return t.approved === t.total ? 'Every plan is approved. Nothing is waiting on you.' : 'Nothing is waiting for review. Some projects still need a PRD.';
+  const s = bits.join(', ').replace(/, ([^,]*)$/, ' and $1');
+  return `${s.charAt(0).toUpperCase()}${s.slice(1)}.`;
+}
+
+const STATION: Record<PlanStage, { icon: LucideIcon; hint: string }> = {
+  brief: { icon: PenLine, hint: 'No PRD yet' },
+  drafting: { icon: Sparkles, hint: 'AI is writing' },
+  review: { icon: ClipboardCheck, hint: 'Needs approval' },
+  approved: { icon: FileCheck2, hint: 'Ready to build' },
+};
+
+/**
+ * Every plan in the organization on one line from brief to approval. Projects are parked at the
+ * station they have reached, and choosing a station filters the list below.
+ */
+function DeliveryLine({ stats, selected, onSelect }: { stats: DashboardStats; selected: string; onSelect: (filter: string) => void }) {
+  const t = stats.totals;
+  const counts: Record<PlanStage, number> = {
+    brief: Math.max(0, t.total - t.generating - t.failed - t.awaitingApproval - t.approved),
+    drafting: t.generating,
+    review: t.awaitingApproval,
+    approved: t.approved,
+  };
   return (
-    <Card>
-      <CardContent>
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-base font-extrabold">PRD pipeline</h2>
-          <span className="text-xs font-medium text-muted-foreground">{t.total} active project{t.total === 1 ? '' : 's'}</span>
-        </div>
-        <div className="flex h-4 gap-1 overflow-hidden rounded-full bg-muted p-0.5">
-          {parts.map((p) => p.value > 0 && <div key={p.label} className={cn('relative h-full overflow-hidden rounded-full transition-all duration-700', p.color)} style={{ width: `${(p.value / Math.max(1, t.total)) * 100}%` }} title={`${p.label}: ${p.value}`}><div className="absolute inset-x-1.5 top-0.5 h-1 rounded-full bg-white/30" /></div>)}
-        </div>
-        <div className="mt-3.5 flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-muted-foreground">
-          {parts.map((p) => (
-            <span key={p.label} className="inline-flex items-center gap-1.5"><span className={cn('size-2.5 rounded-full', p.color)} />{p.label} <span className="font-display font-extrabold text-foreground tabular-nums">{p.value}</span></span>
-          ))}
-        </div>
-      </CardContent>
-    </Card>
+    <section aria-labelledby="line-title" className="animate-rise rounded-[28px] border bg-card shadow-soft">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-6 pt-6 sm:px-8">
+        <h2 id="line-title" className="text-xl font-extrabold">From brief to build</h2>
+        <p className="text-sm text-muted-foreground">
+          <span className="font-semibold text-foreground tabular-nums">{t.total}</span> {t.total === 1 ? 'project' : 'projects'}, <span className="font-semibold text-foreground tabular-nums">{t.active}</span> active
+        </p>
+      </div>
+      <ol className="grid px-4 pt-4 pb-5 sm:px-6 md:grid-cols-4">
+        {PLAN_STAGES.map((s, i) => {
+          const { icon: Icon, hint } = STATION[s.key];
+          const n = counts[s.key];
+          const parked = stats.recentProjects.filter((p) => stageOf(p) === s.key && !isStuck(p));
+          const on = selected === s.filter;
+          const flowing = i > 0 && counts[PLAN_STAGES[i - 1].key] > 0;
+          return (
+            <li key={s.key} className="relative">
+              {i > 0 && (
+                <span aria-hidden className="absolute top-[43px] right-[calc(100%-1.1rem)] left-[calc(-100%+5.4rem)] hidden h-[3px] rounded-full bg-border md:block">
+                  {flowing && <span className="ambient absolute inset-0 animate-travel" style={{ animationDelay: `${i * 0.7}s` }}><span className="absolute top-1/2 left-0 size-2.5 -translate-1/2 rounded-full bg-primary ring-4 ring-pink" /></span>}
+                </span>
+              )}
+              {i > 0 && <span aria-hidden className="absolute -top-3 left-[38px] h-7 w-[3px] rounded-full bg-border md:hidden" />}
+              <button
+                type="button"
+                aria-pressed={on}
+                aria-label={`${s.label}: ${plural(n, 'project')}. ${on ? 'Show all projects' : 'Filter the list'}`}
+                onClick={() => onSelect(on ? 'all' : s.filter)}
+                className="group flex w-full cursor-pointer items-center gap-4 rounded-2xl p-3 text-left outline-none focus-visible:ring-4 focus-visible:ring-primary/25 md:block"
+              >
+                <span
+                  className={cn(
+                    'relative z-10 flex size-14 shrink-0 items-center justify-center rounded-full border-2 transition-all duration-300 group-hover:-translate-y-0.5',
+                    on ? 'border-primary bg-primary text-white ring-[6px] ring-pink'
+                      : n > 0 ? (s.key === 'approved' ? 'border-success bg-emerald-50 text-success-strong' : 'border-primary bg-pink text-primary group-hover:ring-[6px] group-hover:ring-pink/70')
+                      : 'border-border-strong bg-card text-muted-foreground/70 group-hover:border-primary/50',
+                  )}
+                >
+                  <Icon className="size-[22px]" strokeWidth={1.9} />
+                </span>
+                <span className="flex flex-1 items-center gap-3 md:mt-4 md:items-end">
+                  <span className={cn('font-display text-[44px] leading-none font-extrabold tracking-[-0.05em] tabular-nums', n > 0 ? 'text-ink' : 'text-border-strong')}>{n}</span>
+                  <span className="pb-0.5">
+                    <span className="block text-[15px] leading-tight font-semibold text-ink">{s.label}</span>
+                    <span className="block text-[13px] leading-tight text-muted-foreground">{hint}</span>
+                  </span>
+                </span>
+              </button>
+              <div className="ml-3 hidden min-h-8 -space-x-1.5 md:flex">
+                {parked.slice(0, 5).map((p) => (
+                  <Tooltip key={p.id}>
+                    <TooltipTrigger asChild>
+                      <Link to={`/projects/${p.id}`} aria-label={p.name} className="rounded-[10px] ring-2 ring-white outline-none transition-transform duration-200 hover:z-10 hover:-translate-y-1 focus-visible:ring-primary"><ProjectGlyph id={p.id} className="size-8" /></Link>
+                    </TooltipTrigger>
+                    <TooltipContent>{p.name}</TooltipContent>
+                  </Tooltip>
+                ))}
+              </div>
+              {s.key === 'drafting' && t.failed > 0 && (
+                <button type="button" onClick={() => onSelect(selected === 'failed' ? 'all' : 'failed')} aria-pressed={selected === 'failed'} className={cn('ml-3 inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1 text-[13px] font-semibold text-red-700 transition-colors hover:bg-red-100', selected === 'failed' ? 'bg-red-100' : 'bg-red-50')}>
+                  <TriangleAlert className="size-3.5" /> {t.failed} failed
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 }
 
-function ProjectCard({ p }: { p: Project }) {
+/** What to do next on a project, in plain words, with the page that does it. */
+function nextStep(p: Project) {
+  const { assumptions, questions } = openReviewItems(p);
+  const prd = `/projects/${p.id}/prd`;
+  if (isStuck(p)) return { title: 'The last draft failed', text: p.prd.generationError || 'Open the PRD to see what went wrong and try again.', cta: 'Open and retry', href: prd };
+  switch (stageOf(p)) {
+    case 'approved':
+      return { title: 'Approved and ready to build', text: 'The PRD is locked as the baseline for engineering planning.', cta: 'Open PRD', href: prd };
+    case 'review':
+      return assumptions + questions > 0
+        ? { title: 'Finish the review', text: 'Settle what the AI assumed and answer what it asked, then approve.', cta: 'Continue review', href: prd }
+        : { title: 'Ready for your approval', text: 'Every assumption is settled and every question is answered.', cta: 'Review and approve', href: prd };
+    case 'drafting':
+      return { title: 'The AI is writing the PRD', text: 'It opens by itself as soon as the draft has been checked and saved.', cta: 'Watch progress', href: prd };
+    default:
+      return { title: 'Write the brief', text: 'Describe the product or upload a requirements document. The AI drafts the PRD from it.', cta: 'Open brief', href: `/projects/${p.id}/brief` };
+  }
+}
+
+/** The single most pressing plan, given the most weight on the page. */
+function FocusPlan({ p }: { p: Project }) {
+  const step = nextStep(p);
+  const open = openReviewItems(p);
   const r = p.prd.review;
-  const pendingAssumptions = r ? r.assumptions - r.assumptionsConfirmed - r.assumptionsRejected : 0;
-  const openQuestions = r ? r.questions - r.questionsAnswered : 0;
-  const href = p.prd.generationStatus === 'not_started' ? `/projects/${p.id}` : `/projects/${p.id}/prd`;
+  const facts: { icon: LucideIcon; value: number; label: string }[] =
+    stageOf(p) === 'review' && open.assumptions + open.questions > 0
+      ? [{ icon: Lightbulb, value: open.assumptions, label: 'assumptions to confirm' }, { icon: MessageCircleQuestion, value: open.questions, label: 'questions to answer' }]
+      : r ? [{ icon: CheckCircle2, value: r.functionalRequirements, label: 'requirements' }, { icon: PenLine, value: r.userStories, label: 'user stories' }] : [];
   return (
-    <Link to={href} className="group flex animate-pop-in flex-col rounded-2xl border bg-card p-5 shadow-soft transition-all duration-200 hover:-translate-y-1 hover:border-primary/30 hover:shadow-lift">
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-pink font-display text-sm font-extrabold text-primary transition-transform duration-300 group-hover:-rotate-6">{p.name.slice(0, 1).toUpperCase()}</div>
+    <article className="ink-slab grid animate-rise overflow-hidden rounded-[28px] shadow-slab lg:grid-cols-[1.35fr_1fr]" style={{ animationDelay: '80ms' }}>
+      <div className="flex flex-col p-6 sm:p-8">
+        <div className="flex items-center gap-3.5">
+          <ProjectGlyph id={p.id} className="size-11" />
           <div className="min-w-0">
-          <div className="truncate font-display text-base font-extrabold group-hover:text-primary">{p.name}</div>
-          <div className="mt-0.5 text-xs text-muted-foreground">Updated {timeAgo(p.updatedAt)}</div>
+            <Link to={`/projects/${p.id}`} className="block truncate rounded font-display text-lg leading-tight font-extrabold hover:text-pink">{p.name}</Link>
+            <div className="text-[13px] text-white/50">Updated {timeAgo(p.updatedAt)}</div>
           </div>
         </div>
+        <h2 className="mt-7 text-[30px] leading-[1.08] font-extrabold tracking-[-0.03em] sm:text-[36px]">{step.title}</h2>
+        <p className="mt-2.5 line-clamp-3 max-w-[46ch] text-[15px] leading-relaxed text-white/65">{step.text}</p>
+        <Button asChild size="lg" variant="secondary" className="mt-7 w-fit"><Link to={step.href}>{step.cta} <ArrowRight /></Link></Button>
+      </div>
+      <div className="flex flex-col justify-between gap-8 border-white/10 p-6 max-lg:border-t sm:p-8 lg:border-l">
+        {facts.length > 0 ? (
+          <dl className="grid gap-5">
+            {facts.map((f) => (
+              <div key={f.label} className="flex items-baseline gap-3">
+                <dd className="min-w-14 font-display text-5xl leading-none font-extrabold tracking-[-0.05em] text-pink tabular-nums">{f.value}</dd>
+                <dt className="text-[15px] text-white/70">{f.value === 1 ? f.label.replace(/^(\w+)s\b/, '$1').replace('user stories', 'user story') : f.label}</dt>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          <p className="line-clamp-4 text-[15px] leading-relaxed text-white/60">{p.description || 'No description yet.'}</p>
+        )}
+        <PlanTrack project={p} inverted labels />
+      </div>
+    </article>
+  );
+}
+
+function PlanCard({ p, delay }: { p: Project; delay: number }) {
+  const step = nextStep(p);
+  return (
+    <Link to={step.href} className="group flex animate-rise flex-col rounded-[20px] border bg-card p-5 shadow-soft outline-none transition-[translate,box-shadow,border-color] duration-300 hover:-translate-y-1 hover:border-primary/35 hover:shadow-lift focus-visible:ring-4 focus-visible:ring-primary/25" style={{ animationDelay: `${delay}ms` }}>
+      <div className="flex items-start justify-between gap-3">
+        <ProjectGlyph id={p.id} className="transition-transform duration-300 group-hover:-rotate-6" />
         <ProjectStatusBadge status={p.status} />
       </div>
-      <p className="mt-2 line-clamp-2 min-h-10 text-[13px] text-muted-foreground">{p.description || 'No description'}</p>
-      <div className="mt-3 flex items-center gap-2">
-        <PrdStatusBadge generation={p.prd.generationStatus} approval={p.prd.approvalStatus} />
-        {p.prd.currentVersion > 0 && <span className="text-xs text-muted-foreground">v{p.prd.currentVersion}</span>}
-      </div>
-      {r && p.prd.approvalStatus !== 'approved' && (
-        <div className="mt-3 border-t pt-3">
-          <ReviewProgress project={p} />
-          <div className="mt-2 flex flex-wrap gap-3 text-[11px] text-muted-foreground">
-            {pendingAssumptions > 0 && <span className="inline-flex items-center gap-1"><Lightbulb className="size-3 text-primary" />{pendingAssumptions} to confirm</span>}
-            {openQuestions > 0 && <span className="inline-flex items-center gap-1"><MessageCircleQuestion className="size-3 text-amber-600" />{openQuestions} open questions</span>}
-            <span>{r.functionalRequirements} reqs · {r.userStories} stories</span>
-          </div>
+      <div className="mt-4 truncate font-display text-lg font-extrabold">{p.name}</div>
+      <p className="mt-0.5 line-clamp-2 text-sm text-muted-foreground">{p.description || 'No description'}</p>
+      <div className="mt-auto pt-5">
+        <PlanTrack project={p} />
+        <div className="mt-3.5 flex items-center justify-between text-[13px] font-semibold text-primary">
+          <span className="inline-flex items-center gap-1.5">{stageOf(p) === 'drafting' && !isStuck(p) && <Loader2 className="size-3.5 animate-spin" />}{step.cta}</span>
+          <ArrowRight className="size-4 transition-transform duration-300 group-hover:translate-x-1" />
         </div>
-      )}
-      {p.prd.approvalStatus === 'approved' && (
-        <div className="mt-3 flex items-center gap-1.5 border-t pt-3 text-xs font-semibold text-success-strong"><CheckCircle2 className="size-3.5" /> PRD approved and ready for planning</div>
-      )}
+      </div>
     </Link>
   );
 }
@@ -115,47 +221,46 @@ export function DashboardPage() {
   const user = useAuthStore((s) => s.user);
   const can = useCan();
   const { data, isLoading } = useDashboardStats();
+  const [prdStatus, setPrdStatus] = useState('all');
+  const listRef = useRef<HTMLElement>(null);
   const t = data?.totals;
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-  const attention = (data?.recentProjects ?? []).filter(
-    (p) => p.prd.generationStatus === 'failed' || (p.prd.generationStatus === 'completed' && p.prd.approvalStatus === 'draft'),
-  );
+  const [focus, ...others] = [...(data?.recentProjects ?? [])].sort(byUrgency);
+
+  const selectStation = (filter: string) => {
+    setPrdStatus(filter);
+    if (filter !== 'all') listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   return (
-    <div className="animate-fade-in">
-      <PageHeader
-        hero
-        eyebrow={org?.name}
-        title={`${greeting}, ${user?.name.split(' ')[0] ?? ''}`}
-        description="Here is where your product plans stand."
-        actions={can('project:create') && <Button asChild size="lg"><Link to="/projects/new"><Plus /> New project</Link></Button>}
-      />
+    <div>
+      {/* Deliberately open: the live graph is the hero image, so nothing sits on its right-hand side. */}
+      <div className="pt-4 pb-6 sm:pt-10 sm:pb-14">
+        <div className="w-fit max-w-[600px]" data-quiet>
+          <div className="text-[15px] font-medium text-primary">{org?.name}</div>
+          <h1 className="mt-2 text-[42px] leading-[1.02] font-extrabold tracking-[-0.04em] text-ink sm:text-[60px]">{greeting}, {user?.name.split(' ')[0] ?? ''}</h1>
+          <p className="mt-4 max-w-[44ch] text-[17px] leading-relaxed text-foreground/70">{headline(t)}</p>
+          {can('project:create') && <Button asChild size="lg" className={cn('mt-6', t?.total !== 0 && 'lg:hidden')}><Link to="/projects/new"><Plus /> New project</Link></Button>}
+        </div>
+      </div>
       <AiNotConfiguredBanner />
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard label="Projects" value={t?.total} icon={FolderKanban} tone="bg-primary text-white shadow-[0_3px_0_0_var(--primary-strong)]" loading={isLoading} hint="Excluding archived" />
-        <StatCard label="PRDs in review" value={t?.awaitingApproval} icon={Clock} tone="bg-amber-100 text-amber-700 shadow-[0_3px_0_0_#f5d48a]" loading={isLoading} hint="Generated, not yet approved" delay={60} />
-        <StatCard label="PRDs approved" value={t?.approved} icon={FileCheck2} tone="bg-emerald-100 text-emerald-700 shadow-[0_3px_0_0_#9fe0c3]" loading={isLoading} hint="Signed off" delay={120} />
-        <StatCard label="Active" value={t?.active} icon={Rocket} tone="bg-pink text-primary shadow-[0_3px_0_0_var(--pink-strong)]" loading={isLoading} hint="Ready for execution" delay={180} />
+
+      <div className="grid gap-6">
+        {isLoading && <Skeleton className="h-60 rounded-[28px]" />}
+        {data && data.totals.total > 0 && <DeliveryLine stats={data} selected={prdStatus} onSelect={selectStation} />}
+        {focus && <FocusPlan p={focus} />}
+        {others.length > 0 && (
+          <div className={cn('grid gap-4 sm:grid-cols-2', others.length > 2 && 'lg:grid-cols-3')}>
+            {others.slice(0, 3).map((p, i) => <PlanCard key={p.id} p={p} delay={120 + i * 60} />)}
+          </div>
+        )}
       </div>
 
-      {t && t.total > 0 && <div className="mt-4"><PipelineBar t={t} /></div>}
-
-      {data && data.recentProjects.length > 0 && (
-        <section className="mt-8">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-lg font-extrabold">{attention.length ? 'Needs your attention' : 'Recently updated'}</h2>
-            <Link to="/projects" className="group inline-flex items-center gap-1 text-[13px] font-semibold text-primary hover:text-primary-strong">All projects <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" /></Link>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {(attention.length ? attention : data.recentProjects).slice(0, 3).map((p) => <ProjectCard key={p.id} p={p} />)}
-          </div>
-        </section>
-      )}
-
-      <section className="mt-8">
-        <ProjectList title="All projects" limit={10} />
+      <section ref={listRef} className="mt-12 scroll-mt-24">
+        <ProjectList title="All projects" limit={10} prdStatus={prdStatus} onPrdStatusChange={setPrdStatus} />
       </section>
     </div>
   );
 }
+

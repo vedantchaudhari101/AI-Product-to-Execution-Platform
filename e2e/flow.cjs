@@ -133,6 +133,34 @@ const shot = (page, name, full = false) => page.screenshot({ path: `${SHOTS}/${n
       await page.getByRole('tab', { name: /^All \(/ }).click();
     });
 
+    await step('focused views: assumptions board and recommendations', async () => {
+      const views = page.getByRole('navigation', { name: 'PRD views' });
+      await views.getByRole('button', { name: /Assumptions/ }).click();
+      await page.getByRole('heading', { name: '7 left to review' }).waitFor();
+      await page.getByTestId('assumption-A-02').waitFor();
+      await page.waitForTimeout(800);
+      await shot(page, '05c-assumptions-board', true);
+      await views.getByRole('button', { name: /Recommendations/ }).click();
+      await page.getByRole('heading', { name: 'What to ship first' }).waitFor();
+      await page.waitForTimeout(800);
+      await shot(page, '05d-recommendations', true);
+      await page.getByRole('button', { name: 'Apply with AI' }).first().click();
+      if (!/^Apply recommendation MVP-01/.test(await page.inputValue('#refine-prompt'))) throw new Error('recommendation not handed to the assistant');
+      await page.getByRole('button', { name: 'Online payment', exact: true }).click();
+      await page.locator('[id="req-FR-004"], [id^="req-FR"]').first().waitFor();
+      if (page.url().includes('view=')) throw new Error('requirement link did not return to the document');
+    });
+
+    await step('background: running, pausable, pause is remembered', async () => {
+      const bg = page.locator('[data-live-blueprint]');
+      if ((await bg.getAttribute('data-live-blueprint')) !== 'running') throw new Error('background not running');
+      await page.getByRole('button', { name: 'Background motion' }).click();
+      await page.reload();
+      await page.locator('[data-live-blueprint=still]').waitFor();
+      await page.getByRole('button', { name: 'Background motion' }).click();
+      await page.locator('[data-live-blueprint=running]').waitFor();
+    });
+
     await step('assumption decisions persist after reload', async () => {
       await page.reload();
       await page.getByRole('heading', { name: /Product Requirements/ }).first().waitFor();
@@ -211,6 +239,13 @@ const shot = (page, name, full = false) => page.screenshot({ path: `${SHOTS}/${n
       await page.getByText('FoodDash').first().waitFor();
       await page.waitForTimeout(600);
       await shot(page, '14-dashboard', true);
+    });
+
+    await step('dashboard: a station on the delivery line filters the project list', async () => {
+      await page.getByRole('button', { name: /^Brief: 0 projects/ }).click();
+      await page.getByText('No matching projects').waitFor();
+      await page.getByRole('button', { name: /^Brief: 0 projects/ }).click();
+      await page.getByRole('link', { name: /FoodDash/ }).last().waitFor();
     });
 
     await step('settings: profile, password rules, organization', async () => {

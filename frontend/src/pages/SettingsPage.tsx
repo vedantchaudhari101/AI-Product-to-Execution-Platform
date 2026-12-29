@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { Building2, Check, Copy, Crown, Eye, FolderKanban, KeyRound, RefreshCw, Settings, ShieldCheck, Sparkles, Ticket, Trash2, UserPlus, UserRound, Users, Wrench, X } from 'lucide-react';
+import { Check, Copy, Crown, Eye, FolderKanban, RefreshCw, ShieldCheck, Ticket, Trash2, UserPlus, UserRound, Users, Wrench, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useChangePassword, useCan, useMembers, useOrgDetails, useOrgMutations, useUpdateProfile } from '@/api/hooks';
 import type { Role } from '@/api/types';
@@ -9,6 +9,7 @@ import { errorMessage } from '@/lib/api';
 import { useActiveOrg, useAuthStore } from '@/stores/auth';
 import { cn, formatDate, initials } from '@/lib/utils';
 import { PageHeader } from '@/components/PageHeader';
+import { ProjectGlyph } from '@/components/blueprint/ProjectGlyph';
 import { ROLE_LABELS } from '@/components/StatusBadge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -41,24 +42,18 @@ function tintFor(seed: string) {
 function RoleChip({ role, className }: { role: Role; className?: string }) {
   const { icon: Icon, chip } = ROLE_META[role];
   return (
-    <span className={cn('inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold', chip, className)}>
+    <span className={cn('inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold', chip, className)}>
       <Icon className="size-3.5" strokeWidth={2.4} />
       {ROLE_LABELS[role]}
     </span>
   );
 }
 
-function SectionTitle({ icon: Icon, title, description, tone = 'primary' }: { icon: LucideIcon; title: ReactNode; description?: ReactNode; tone?: 'primary' | 'pink' | 'ink' }) {
-  const tile = { primary: 'bg-primary text-white shadow-[0_3px_0_0_var(--primary-strong)]', pink: 'bg-pink text-primary shadow-[0_3px_0_0_var(--pink-strong)]', ink: 'bg-ink text-white shadow-[0_3px_0_0_#000]' }[tone];
+function SectionTitle({ title, description }: { title: ReactNode; description?: ReactNode }) {
   return (
-    <CardHeader className="flex flex-row items-start gap-3.5 space-y-0">
-      <div className={cn('flex size-10 shrink-0 items-center justify-center rounded-xl', tile)}>
-        <Icon className="size-5" strokeWidth={2.2} />
-      </div>
-      <div className="min-w-0">
-        <CardTitle>{title}</CardTitle>
-        {description && <CardDescription className="mt-1">{description}</CardDescription>}
-      </div>
+    <CardHeader className="sm:px-8 sm:pt-7">
+      <CardTitle className="text-2xl">{title}</CardTitle>
+      {description && <CardDescription>{description}</CardDescription>}
     </CardHeader>
   );
 }
@@ -90,53 +85,65 @@ function PasswordRules({ value }: { value: string }) {
   );
 }
 
-function IdentityBanner() {
+/** A site pass: who you are here, which organization you are in and what your role lets you do. */
+function AccessPass() {
   const user = useAuthStore((s) => s.user)!;
   const org = useActiveOrg();
   const details = useOrgDetails(org?.id ?? null);
   return (
-    <div className="hero-wash relative mb-6 overflow-hidden rounded-3xl border border-primary/10 p-5 sm:p-6">
-      <div aria-hidden className="pointer-events-none absolute inset-0">
-        <div className="absolute -top-6 right-[18%] size-14 rotate-12 rounded-2xl bg-primary/15 animate-float" />
-        <div className="absolute right-[6%] bottom-4 size-7 rounded-full bg-pink-strong/70 animate-float [animation-delay:-1.5s]" />
-        <div className="dot-grid absolute inset-y-0 right-0 w-1/2 [mask-image:linear-gradient(to_left,black,transparent)]" />
-      </div>
-      <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center">
-        <div className="relative w-fit">
-          <Avatar className="size-16 ring-4 ring-white shadow-[0_4px_0_0_var(--primary-strong)] animate-pop-in">
-            {user.avatarUrl && <AvatarImage src={user.avatarUrl} alt="" />}
-            <AvatarFallback className="bg-primary text-lg font-extrabold text-white">{initials(user.name)}</AvatarFallback>
-          </Avatar>
-          <span aria-hidden className="absolute -right-1 -bottom-1 flex size-6 items-center justify-center rounded-full bg-pink-strong text-ink ring-2 ring-white animate-bob">
-            <Sparkles className="size-3.5" />
-          </span>
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="truncate font-display text-xl font-extrabold text-ink">{user.name}</div>
-          <div className="truncate text-sm text-muted-foreground">{user.email}</div>
-          {org && (
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <RoleChip role={org.role} />
-              <span className="inline-flex items-center gap-1 rounded-full bg-white/80 px-2.5 py-0.5 text-xs font-bold text-ink">
-                <Building2 className="size-3.5" /> {org.name}
-              </span>
+    <aside aria-label="Your account" className="ink-slab relative animate-rise overflow-hidden rounded-[28px] p-6 shadow-slab">
+      <span aria-hidden className="mx-auto mb-6 block h-2.5 w-14 rounded-full bg-white shadow-[inset_0_1px_2px_rgb(31_25_38/0.5)]" />
+      <Avatar className="size-20 ring-4 ring-white/10">
+        {user.avatarUrl && <AvatarImage src={user.avatarUrl} alt="" />}
+        <AvatarFallback className="bg-pink font-display text-2xl font-extrabold text-primary">{initials(user.name)}</AvatarFallback>
+      </Avatar>
+      <div className="mt-5 font-display text-[28px] leading-[1.05] font-extrabold tracking-[-0.03em] [overflow-wrap:anywhere]">{user.name}</div>
+      <div className="mt-1.5 truncate text-sm text-white/55">{user.email}</div>
+      {org && (
+        <>
+          <div className="mt-6 flex items-center gap-3 border-t border-white/10 pt-5">
+            <ProjectGlyph id={org.id} />
+            <div className="min-w-0">
+              <div className="truncate text-[15px] font-semibold">{org.name}</div>
+              {details.data && (
+                <div className="text-[13px] text-white/55">
+                  {details.data.memberCount} {details.data.memberCount === 1 ? 'member' : 'members'}, {details.data.projectCount} {details.data.projectCount === 1 ? 'project' : 'projects'}
+                </div>
+              )}
             </div>
-          )}
-        </div>
-        {details.data && (
-          <dl className="flex gap-3">
-            {[
-              { label: 'Members', value: details.data.memberCount, icon: Users },
-              { label: 'Projects', value: details.data.projectCount, icon: FolderKanban },
-            ].map(({ label, value, icon: Icon }) => (
-              <div key={label} className="min-w-24 rounded-2xl border-2 border-border bg-card px-4 py-3 text-center shadow-[0_3px_0_0_var(--border-strong)]">
-                <dt className="flex items-center justify-center gap-1 text-[11px] font-bold tracking-wide text-muted-foreground uppercase"><Icon className="size-3.5" />{label}</dt>
-                <dd className="font-display text-2xl font-extrabold text-primary">{value}</dd>
+          </div>
+          <div className="mt-5 rounded-2xl bg-white/[0.06] p-4 max-lg:hidden">
+            <RoleChip role={org.role} />
+            <p className="mt-2 text-[13px] leading-relaxed text-white/65">{ROLE_META[org.role].blurb}.</p>
+          </div>
+        </>
+      )}
+    </aside>
+  );
+}
+
+/** Roles as branches of the organization, with how many people sit on each. */
+function RoleTree({ members, orgName }: { members: { role: Role }[]; orgName: string }) {
+  return (
+    <div className="plan-paper rounded-2xl border px-4 pt-5 pb-4">
+      <div className="mx-auto w-fit max-w-full truncate rounded-xl bg-ink px-4 py-2 text-sm font-semibold text-white">{orgName}</div>
+      <div aria-hidden className="mx-auto h-5 w-0.5 bg-primary/30 max-sm:hidden" />
+      <ul className="grid grid-cols-2 gap-3 max-sm:mt-4 sm:grid-cols-4 sm:gap-0" aria-label="Members by role">
+        {ROLES.map((r, i) => {
+          const count = members.filter((m) => m.role === r).length;
+          const { icon: Icon, blurb } = ROLE_META[r];
+          return (
+            <li key={r} title={blurb} className="relative sm:px-1.5 sm:pt-5">
+              <span aria-hidden className={cn('absolute top-0 h-0.5 bg-primary/30 max-sm:hidden', i === 0 ? 'right-0 left-1/2' : i === ROLES.length - 1 ? 'right-1/2 left-0' : 'inset-x-0')} />
+              <span aria-hidden className="absolute top-0 left-1/2 h-5 w-0.5 -translate-x-1/2 bg-primary/30 max-sm:hidden" />
+              <div className={cn('rounded-xl border bg-card px-3 py-3 text-center transition-colors', count ? 'border-primary/40' : 'border-dashed border-border-strong')}>
+                <div className={cn('font-display text-2xl leading-none font-extrabold tabular-nums', count ? 'text-ink' : 'text-muted-foreground')}>{count}</div>
+                <div className="mt-1.5 flex items-center justify-center gap-1 text-[13px] text-muted-foreground"><Icon className="size-3.5 max-xl:hidden" />{ROLE_LABELS[r]}</div>
               </div>
-            ))}
-          </dl>
-        )}
-      </div>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
@@ -153,8 +160,8 @@ function ProfileTab() {
   return (
     <div className="grid gap-6">
       <Card>
-        <SectionTitle icon={UserRound} title="Profile" description="How you appear to your team." />
-        <CardContent className="grid gap-5">
+        <SectionTitle title="Profile" description="How you appear to your team." />
+        <CardContent className="sm:px-8 grid gap-5">
           <div className="flex items-center gap-4 rounded-2xl bg-canvas p-3">
             <Avatar className="size-14 ring-4 ring-pink transition-transform hover:scale-105">{avatarUrl && <AvatarImage src={avatarUrl} alt="" />}<AvatarFallback className="bg-primary text-base font-extrabold text-white">{initials(name || user.name)}</AvatarFallback></Avatar>
             <div className="text-sm">
@@ -165,7 +172,7 @@ function ProfileTab() {
           <Field label="Full name" htmlFor="s-name"><Input id="s-name" value={name} onChange={(e) => setName(e.target.value)} /></Field>
           <Field label="Avatar URL" htmlFor="s-avatar" optional><Input id="s-avatar" value={avatarUrl} onChange={(e) => setAvatarUrl(e.target.value)} placeholder="https://…" /></Field>
         </CardContent>
-        <CardFooter className="justify-end rounded-b-2xl bg-canvas py-4">
+        <CardFooter className="justify-end py-4 sm:px-8">
           <Button
             loading={updateProfile.isPending}
             disabled={name.trim().length < 2}
@@ -178,17 +185,15 @@ function ProfileTab() {
 
       <Card>
         <SectionTitle
-          icon={KeyRound}
-          tone="pink"
           title={hasPassword ? 'Change password' : 'Set a password'}
           description={hasPassword ? 'You will be signed out of other sessions.' : 'Add a password so you can also sign in with email.'}
         />
-        <CardContent className="grid gap-5 sm:grid-cols-2">
+        <CardContent className="sm:px-8 grid items-start gap-5 sm:grid-cols-2">
           {hasPassword && <Field label="Current password" htmlFor="s-cur"><Input id="s-cur" type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></Field>}
           <Field label="New password" htmlFor="s-new" hint="8+ characters with a letter and a number."><Input id="s-new" type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
           {pw.next && <PasswordRules value={pw.next} />}
         </CardContent>
-        <CardFooter className="justify-end rounded-b-2xl bg-canvas py-4">
+        <CardFooter className="justify-end py-4 sm:px-8">
           <Button
             variant="outline"
             loading={changePassword.isPending}
@@ -223,13 +228,13 @@ function OrganizationTab() {
   return (
     <div className="grid gap-6">
       <Card>
-        <SectionTitle icon={Building2} title="Organization" description={details.data ? `${details.data.memberCount} ${details.data.memberCount === 1 ? 'member' : 'members'} · ${details.data.projectCount} ${details.data.projectCount === 1 ? 'project' : 'projects'} · created ${formatDate(org.createdAt)}` : ' '} />
-        <CardContent className="grid gap-5">
+        <SectionTitle title="Organization" description={details.data ? `${details.data.memberCount} ${details.data.memberCount === 1 ? 'member' : 'members'} · ${details.data.projectCount} ${details.data.projectCount === 1 ? 'project' : 'projects'} · created ${formatDate(org.createdAt)}` : ' '} />
+        <CardContent className="sm:px-8 grid gap-5">
           <Field label="Name" htmlFor="o-name"><Input id="o-name" disabled={!can('org:update')} value={form.name} onChange={(e) => setOrgForm({ ...form, name: e.target.value })} /></Field>
           <Field label="Description" htmlFor="o-desc" optional><Textarea id="o-desc" rows={2} disabled={!can('org:update')} value={form.description} onChange={(e) => setOrgForm({ ...form, description: e.target.value })} /></Field>
           {isAdmin && details.data?.joinCode && (
             <Field label="Join code" htmlFor="o-code" hint="Anyone with this code can join as a Developer. Rotate it to revoke the old one.">
-              <div className="flex items-center gap-2 rounded-2xl border-2 border-dashed border-primary/40 bg-pink/60 p-2">
+              <div className="flex items-center gap-2 rounded-2xl border border-dashed border-primary/50 bg-pink/60 p-2">
                 <Ticket className="ml-1 size-5 shrink-0 text-primary" aria-hidden />
                 <Input id="o-code" readOnly value={details.data.joinCode} className="border-0 bg-transparent font-mono text-base font-bold tracking-[0.2em] text-primary-strong shadow-none" />
                 <Button variant="outline" size="icon" aria-label="Copy join code" onClick={() => navigator.clipboard.writeText(details.data!.joinCode!).then(() => toast.success('Copied'))}><Copy /></Button>
@@ -239,7 +244,7 @@ function OrganizationTab() {
           )}
         </CardContent>
         {can('org:update') && (
-          <CardFooter className="justify-end rounded-b-2xl bg-canvas py-4">
+          <CardFooter className="justify-end py-4 sm:px-8">
             <Button
               disabled={!orgForm || form.name.trim().length < 2}
               loading={m.update.isPending}
@@ -252,21 +257,10 @@ function OrganizationTab() {
       </Card>
 
       <Card>
-        <SectionTitle icon={Users} tone="ink" title="Members" description="Roles control what each person can do in this organization." />
-        <CardContent className="space-y-4">
+        <SectionTitle title="Members" description="Roles control what each person can do in this organization." />
+        <CardContent className="sm:px-8 space-y-4">
           {members.data && members.data.length > 0 && (
-            <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Members by role">
-              {ROLES.map((r) => {
-                const count = members.data.filter((mm) => mm.role === r).length;
-                const { icon: Icon } = ROLE_META[r];
-                return (
-                  <li key={r} title={ROLE_META[r].blurb} className={cn('rounded-2xl border-2 px-3 py-2.5 transition-all', count ? 'border-border bg-card shadow-[0_3px_0_0_var(--border-strong)]' : 'border-dashed border-border bg-transparent opacity-60')}>
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-muted-foreground"><Icon className="size-3.5" />{ROLE_LABELS[r]}</div>
-                    <div className="font-display text-xl font-extrabold text-ink">{count}</div>
-                  </li>
-                );
-              })}
-            </ul>
+            <RoleTree members={members.data} orgName={org.name} />
           )}
           {isAdmin && (
             <form
@@ -291,12 +285,12 @@ function OrganizationTab() {
           {members.isLoading ? (
             <Skeleton className="h-24" />
           ) : (
-            <div className="divide-y overflow-hidden rounded-2xl border-2">
+            <div className="divide-y overflow-hidden rounded-2xl border">
               {members.data?.map((mem) => (
                 <div key={mem.userId} className={cn('flex items-center gap-3 px-4 py-3 transition-colors hover:bg-pink/40', mem.userId === me?.id && 'bg-pink/25')}>
                   <Avatar>{mem.avatarUrl && <AvatarImage src={mem.avatarUrl} alt="" />}<AvatarFallback className={cn('font-bold', tintFor(mem.email))}>{initials(mem.name)}</AvatarFallback></Avatar>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-medium">{mem.name}{mem.userId === me?.id && <span className="ml-1.5 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-bold text-primary">You</span>}</div>
+                    <div className="truncate text-sm font-medium">{mem.name}{mem.userId === me?.id && <span className="ml-1.5 rounded-md bg-primary/10 px-1.5 py-0.5 text-xs font-semibold text-primary">You</span>}</div>
                     <div className="truncate text-xs text-muted-foreground">{mem.email}</div>
                   </div>
                   {isAdmin ? (
@@ -323,17 +317,22 @@ function OrganizationTab() {
 }
 
 export function SettingsPage() {
+  const tab = 'h-12 justify-start gap-3 rounded-xl px-4 text-[15px] data-[state=active]:bg-pink data-[state=active]:shadow-none max-lg:flex-1 max-lg:justify-center max-lg:px-3 max-lg:text-sm';
   return (
-    <div className="mx-auto max-w-3xl animate-fade-in">
-      <PageHeader icon={Settings} title="Settings" description="Manage your profile and organization." />
-      <IdentityBanner />
-      <Tabs defaultValue="profile">
-        <TabsList>
-          <TabsTrigger value="profile"><UserRound className="size-4" /> Profile</TabsTrigger>
-          <TabsTrigger value="organization"><Users className="size-4" /> Organization & members</TabsTrigger>
-        </TabsList>
-        <TabsContent value="profile"><ProfileTab /></TabsContent>
-        <TabsContent value="organization"><OrganizationTab /></TabsContent>
+    <div>
+      <PageHeader title="Settings" description="Your profile, your organization and the people in it." />
+      <Tabs defaultValue="profile" className="grid items-start gap-6 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-8">
+        <div className="grid gap-4 lg:sticky lg:top-20">
+          <AccessPass />
+          <TabsList className="w-full max-w-none border bg-card p-1.5 lg:flex-col lg:items-stretch">
+            <TabsTrigger value="profile" className={tab}><UserRound className="size-[18px]" /> Profile</TabsTrigger>
+            <TabsTrigger value="organization" className={tab}><Users className="size-[18px]" /> Organization & members</TabsTrigger>
+          </TabsList>
+        </div>
+        <div className="min-w-0">
+          <TabsContent value="profile" className="pt-0"><ProfileTab /></TabsContent>
+          <TabsContent value="organization" className="pt-0"><OrganizationTab /></TabsContent>
+        </div>
       </Tabs>
     </div>
   );

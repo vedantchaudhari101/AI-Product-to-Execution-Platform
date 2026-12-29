@@ -17,10 +17,10 @@ function PillTabs<T extends { id: string }>({ items, value, onChange, label, ren
           aria-selected={value === item.id}
           onClick={() => onChange(item.id)}
           className={cn(
-            'inline-flex cursor-pointer items-center gap-2 rounded-xl border-2 px-3 py-1.5 text-left text-[13px] font-semibold transition-all hover:-translate-y-px',
+            'inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-1.5 text-left text-[13px] font-semibold transition-all hover:-translate-y-px',
             value === item.id
-              ? 'border-primary bg-primary text-white shadow-[0_3px_0_0_var(--primary-strong)]'
-              : 'border-border bg-card text-foreground/80 shadow-[0_3px_0_0_var(--border)] hover:border-primary/40 hover:text-primary-strong',
+              ? 'border-primary bg-primary text-white'
+              : 'border-border bg-card text-foreground/80 hover:border-primary/40 hover:text-primary-strong',
           )}
         >
           {render(item)}
@@ -30,7 +30,7 @@ function PillTabs<T extends { id: string }>({ items, value, onChange, label, ren
   );
 }
 
-const PERSONA_TONES = ['bg-primary text-white', 'bg-pink text-primary', 'bg-amber-100 text-amber-800', 'bg-emerald-100 text-emerald-800', 'bg-sky-100 text-sky-800'];
+const PERSONA_TONES = ['bg-primary text-white', 'bg-pink text-primary', 'bg-amber-100 text-amber-800', 'bg-emerald-100 text-emerald-800', 'bg-ink text-white'];
 
 function PersonaChip({ persona, fallbackId, index }: { persona?: Persona; fallbackId: string; index: number }) {
   if (!persona && !fallbackId) return null;
@@ -48,8 +48,8 @@ function PersonaChip({ persona, fallbackId, index }: { persona?: Persona; fallba
 function ScenarioCard({ s }: { s: JourneyScenario }) {
   const failure = s.type === 'failure';
   return (
-    <div className={cn('rounded-xl border-2 px-3.5 py-2.5 text-[13px]', failure ? 'border-red-200 bg-red-50/70' : 'border-amber-200 bg-amber-50/70')}>
-      <div className={cn('mb-0.5 flex items-center gap-1.5 text-[11px] font-bold tracking-wide uppercase', failure ? 'text-red-700' : 'text-amber-700')}>
+    <div className={cn('rounded-xl border px-3.5 py-2.5 text-[13px]', failure ? 'border-red-200 bg-red-50/70' : 'border-amber-200 bg-amber-50/70')}>
+      <div className={cn('mb-0.5 flex items-center gap-1.5 text-[13px] font-semibold', failure ? 'text-red-700' : 'text-amber-700')}>
         {failure ? <AlertTriangle className="size-3.5" /> : <Shuffle className="size-3.5" />}
         {failure ? 'Failure' : 'Alternative path'}
       </div>
@@ -67,7 +67,7 @@ function JourneyDetail({ j, personas }: { j: UserJourney; personas: Persona[] })
   const failures = j.scenarios.filter((s) => s.type === 'failure').length;
   return (
     <div className="overflow-hidden rounded-2xl border bg-card shadow-soft">
-      <div className="hero-wash border-b px-5 py-4">
+      <div className="plan-paper border-b px-5 py-4">
         <div className="flex flex-wrap items-center gap-2">
           <IdTag className="bg-white/70">{j.id}</IdTag>
           <h3 className="text-lg font-extrabold">{j.title}</h3>
@@ -92,8 +92,8 @@ function JourneyDetail({ j, personas }: { j: UserJourney; personas: Persona[] })
           const branches = j.scenarios.filter((s) => s.atStep === i + 1);
           return (
             <li key={i} className="relative flex gap-4 pb-5">
-              <span className="absolute top-10 bottom-0 left-[17px] w-1 rounded-full bg-primary/15" aria-hidden />
-              <span className="relative z-10 flex size-9 shrink-0 items-center justify-center rounded-full bg-primary font-display text-sm font-extrabold text-white shadow-[0_3px_0_0_var(--primary-strong)]">
+              <span className="absolute top-10 bottom-0 left-[17px] w-0.5 bg-primary/25" aria-hidden />
+              <span className="relative z-10 flex size-9 shrink-0 items-center justify-center rounded-full bg-primary font-display text-sm font-extrabold text-white">
                 {i + 1}
               </span>
               <div className="min-w-0 flex-1 pt-1">
@@ -120,7 +120,7 @@ function JourneyDetail({ j, personas }: { j: UserJourney; personas: Persona[] })
           );
         })}
         <li className="relative flex gap-4 pb-5">
-          <span className="relative z-10 flex size-9 shrink-0 items-center justify-center rounded-full bg-success text-white shadow-[0_3px_0_0_var(--success-strong)]">
+          <span className="relative z-10 flex size-9 shrink-0 items-center justify-center rounded-full bg-success text-white">
             <Flag className="size-4" strokeWidth={2.4} />
           </span>
           <div className="min-w-0 flex-1 rounded-xl bg-emerald-50 px-3.5 py-2.5 text-[14px] text-emerald-900">
@@ -133,7 +133,7 @@ function JourneyDetail({ j, personas }: { j: UserJourney; personas: Persona[] })
         <div className="space-y-3 border-t bg-canvas px-5 py-4">
           {anywhere.length > 0 && (
             <div>
-              <div className="mb-2 text-[11px] font-bold tracking-wider text-muted-foreground uppercase">Can happen at any point</div>
+              <div className="mb-2 text-[13px] font-semibold text-foreground">Can happen at any point</div>
               <div className="grid gap-2 sm:grid-cols-2">{anywhere.map((s, k) => <ScenarioCard key={k} s={s} />)}</div>
             </div>
           )}
@@ -277,7 +277,7 @@ function WorkflowDiagram({ wf }: { wf: Workflow }) {
   const related = (id: string) => focus !== null && (focus === id || wf.steps.find((s) => s.id === focus)?.next.some((n) => n.to === id));
 
   return (
-    <div className="dot-grid relative overflow-x-auto rounded-2xl border bg-canvas p-6 scrollbar-thin">
+    <div className="plan-paper relative overflow-x-auto rounded-2xl border p-6 scrollbar-thin">
       <div ref={boxRef} className="relative mx-auto flex w-fit min-w-full flex-col items-center gap-16 pr-16">
         <svg className="pointer-events-none absolute inset-0 overflow-visible" width={size.w} height={size.h} aria-hidden>
           <defs>
@@ -333,7 +333,7 @@ function WorkflowDiagram({ wf }: { wf: Workflow }) {
                     focus && !related(s.id) && 'opacity-45',
                   )}
                 >
-                  <div className="mb-0.5 flex items-center justify-center gap-1 text-[10px] font-bold tracking-wider uppercase opacity-70">
+                  <div className="mb-0.5 flex items-center justify-center gap-1 text-[11px] font-medium opacity-70">
                     <style.icon className="size-3" /> {style.label} · {s.id}
                   </div>
                   <div className="text-[13px] leading-snug font-semibold">{s.label}</div>

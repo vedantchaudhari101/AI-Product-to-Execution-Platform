@@ -6,6 +6,7 @@ import { useCreateOrg, useJoinOrg, useLogout } from '@/api/hooks';
 import { errorMessage } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
 import { cn } from '@/lib/utils';
+import { LiveBlueprint } from '@/components/blueprint/LiveBlueprint';
 import { Logo } from '@/components/Logo';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -49,11 +50,14 @@ export function OnboardingPage() {
   ];
 
   return (
-    <div className="flex min-h-screen flex-col items-center hero-wash px-4 py-12">
+    <div className="relative isolate flex min-h-screen flex-col items-center px-4 py-12">
+      <LiveBlueprint className="fixed -z-10" />
       <Logo />
       <div className="mt-10 w-full max-w-lg animate-fade-in">
-        <h1 className="text-center text-3xl font-extrabold tracking-tight text-ink">{hasOrgs && params.get('mode') ? 'Add an organization' : `Welcome${user ? `, ${user.name.split(' ')[0]}` : ''}`}</h1>
+        <div data-quiet>
+        <h1 className="text-center text-[40px] leading-tight font-extrabold tracking-[-0.035em] text-ink">{hasOrgs && params.get('mode') ? 'Add an organization' : `Welcome${user ? `, ${user.name.split(' ')[0]}` : ''}`}</h1>
         <p className="mt-1.5 text-center text-sm text-muted-foreground">Projects live inside an organization. Set one up to get started.</p>
+        </div>
         <div className="mt-8 grid grid-cols-2 gap-3">
           {options.map((o) => (
             <button
@@ -61,8 +65,8 @@ export function OnboardingPage() {
               type="button"
               onClick={() => (setMode(o.key), setError(undefined))}
               className={cn(
-                'group cursor-pointer rounded-2xl border-2 bg-card p-4 text-left shadow-[0_3px_0_0_var(--border)] transition-all hover:-translate-y-0.5 hover:border-primary/40 active:translate-y-0.5 active:shadow-none',
-                mode === o.key && 'border-primary bg-primary-soft/40 shadow-[0_3px_0_0_var(--primary)]',
+                'group cursor-pointer rounded-2xl border bg-card p-4 text-left shadow-soft transition-all hover:-translate-y-0.5 hover:border-primary/40 active:translate-y-0.5 active:shadow-none',
+                mode === o.key && 'border-primary bg-primary-soft/40 ring-1 ring-primary',
               )}
             >
               <span className={cn('flex size-10 items-center justify-center rounded-xl transition-transform group-hover:-rotate-6', mode === o.key ? 'bg-primary text-white' : 'bg-pink text-primary')}><o.icon className="size-5" /></span>

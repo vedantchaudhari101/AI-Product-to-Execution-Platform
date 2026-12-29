@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import {
-  ArrowLeft, ArrowRight, CalendarDays, FolderKanban, CheckCircle2, FileText, Layers, ListChecks, MoreHorizontal, Pencil, Sparkles, Trash2, UserRound, Users, Archive, XCircle,
+  ArrowLeft, ArrowRight, CalendarDays, CheckCircle2, FileText, MoreHorizontal, Pencil, Sparkles, Trash2, UserRound, Users, Archive, XCircle,
 } from 'lucide-react';
 import { useBrief, useCan, useDeleteProject, usePrd, useProject, useUpdateProject } from '@/api/hooks';
 import { ApiError, errorMessage } from '@/lib/api';
 import { cn, formatDate, timeAgo } from '@/lib/utils';
 import { PageHeader } from '@/components/PageHeader';
+import { ProjectGlyph } from '@/components/blueprint/ProjectGlyph';
 import { EmptyState } from '@/components/EmptyState';
 import { EditProjectDialog } from '@/components/EditProjectDialog';
 import { PrdStatusBadge, ProjectStatusBadge } from '@/components/StatusBadge';
@@ -19,26 +20,27 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 
-function Step({ step, done, active, title, text, action }: { step: number; done: boolean; active: boolean; title: string; text: string; action?: React.ReactNode }) {
+function Step({ step, done, active, title, text, action, last }: { step: number; done: boolean; active: boolean; title: string; text: string; action?: React.ReactNode; last?: boolean }) {
   return (
-    <li className="relative flex gap-4 pb-7 last:pb-0">
-      <span className={cn('absolute top-11 bottom-1 left-[19px] w-1 rounded-full', done ? 'bg-success/40' : 'bg-border')} aria-hidden />
+    <li className={cn('relative flex gap-4 md:block', !last && 'max-md:pb-7')}>
+      {!last && (
+        <>
+          <span aria-hidden className={cn('absolute top-6 left-16 hidden h-[3px] w-[calc(100%-4rem)] rounded-full md:block', done ? 'bg-success' : 'bg-border')} />
+          <span aria-hidden className={cn('absolute top-14 bottom-1 left-[22px] w-[3px] rounded-full md:hidden', done ? 'bg-success' : 'bg-border')} />
+        </>
+      )}
       <span
         className={cn(
-          'relative z-10 flex size-10 shrink-0 items-center justify-center rounded-full font-display text-sm font-extrabold transition-all',
-          done ? 'bg-success text-white shadow-[0_3px_0_0_var(--success-strong)]'
-            : active ? 'bg-primary text-white shadow-[0_3px_0_0_var(--primary-strong)] animate-pulse-ring'
-            : 'border-2 border-border-strong bg-card text-muted-foreground',
+          'relative z-10 flex size-12 shrink-0 items-center justify-center rounded-full font-display text-lg font-extrabold transition-all',
+          done ? 'bg-success text-white' : active ? 'bg-primary text-white ring-[6px] ring-pink' : 'border-2 border-border-strong bg-card text-muted-foreground',
         )}
       >
-        {done ? <CheckCircle2 className="size-5" strokeWidth={2.4} /> : step}
+        {done ? <CheckCircle2 className="size-6" strokeWidth={2} /> : step}
       </span>
-      <div className="flex flex-1 flex-col gap-2 pt-1.5 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <div className={cn('font-display text-[15px] font-extrabold', !done && !active && 'text-muted-foreground')}>{title}</div>
-          <div className="text-[13px] text-muted-foreground">{text}</div>
-        </div>
-        {action}
+      <div className="md:mt-4 md:pr-6">
+        <div className={cn('font-display text-lg leading-tight font-extrabold', !done && !active && 'text-muted-foreground')}>{title}</div>
+        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{text}</p>
+        {action && <div className="mt-3">{action}</div>}
       </div>
     </li>
   );
@@ -84,16 +86,16 @@ export function ProjectOverviewPage() {
   const approved = p.prd.approvalStatus === 'approved';
 
   const stats = [
-    { label: 'Functional requirements', value: content?.functionalRequirements.length, icon: ListChecks },
-    { label: 'Epics', value: content?.epics.length, icon: Layers },
-    { label: 'User stories', value: content?.userStories.length, icon: FileText },
+    { label: 'Functional requirements', value: content?.functionalRequirements.length },
+    { label: 'Epics', value: content?.epics.length },
+    { label: 'User stories', value: content?.userStories.length },
   ];
 
   return (
     <div className="animate-fade-in">
       <PageHeader
-        eyebrow={<Link to="/projects" className="inline-flex items-center gap-1 hover:text-primary-strong"><ArrowLeft className="size-3.5" /> Projects</Link>}
-        icon={FolderKanban}
+        eyebrow={<Link to="/projects" className="inline-flex items-center gap-1 hover:text-primary-strong lg:hidden"><ArrowLeft className="size-3.5" /> Projects</Link>}
+        mark={<ProjectGlyph id={p.id} className="mt-1 size-14 max-sm:size-11" />}
         title={p.name}
         description={p.description || undefined}
         actions={
@@ -123,7 +125,7 @@ export function ProjectOverviewPage() {
         }
       />
 
-      <div className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted-foreground">
+      <div className="mb-8 flex w-fit flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted-foreground" data-quiet>
         <ProjectStatusBadge status={p.status} />
         <PrdStatusBadge generation={p.prd.generationStatus} approval={p.prd.approvalStatus} />
         <span className="inline-flex items-center gap-1.5"><CalendarDays className="size-4" /> {formatDate(p.targetDeadline)}</span>
@@ -132,12 +134,10 @@ export function ProjectOverviewPage() {
         <span>Updated {timeAgo(p.updatedAt)}</span>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
-        <div className="space-y-6">
-          <Card>
-            <CardHeader><CardTitle>Planning progress</CardTitle></CardHeader>
-            <CardContent>
-              <ol className="group">
+          <Card className="mb-6 animate-rise rounded-[28px]">
+            <CardHeader className="sm:px-8 sm:pt-7"><CardTitle>Planning progress</CardTitle></CardHeader>
+            <CardContent className="sm:px-8 sm:pb-8">
+              <ol className="grid md:grid-cols-3">
                 <Step
                   step={1}
                   done={briefSubmitted}
@@ -161,6 +161,7 @@ export function ProjectOverviewPage() {
                 />
                 <Step
                   step={3}
+                  last
                   done={approved}
                   active={hasPrd && !approved}
                   title="Review and approve"
@@ -171,17 +172,18 @@ export function ProjectOverviewPage() {
             </CardContent>
           </Card>
 
+      <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
+        <div className="space-y-6">
           {hasPrd ? (
             <Card>
               <CardHeader><CardTitle>Product summary</CardTitle></CardHeader>
               <CardContent>
-                <p className="text-sm leading-relaxed text-muted-foreground">{content.executiveSummary}</p>
-                <div className="mt-5 grid gap-3 sm:grid-cols-3">
+                <p className="max-w-[68ch] text-[15px] leading-relaxed whitespace-pre-line text-foreground/80">{content.executiveSummary}</p>
+                <div className="mt-6 grid border-t pt-5 sm:grid-cols-3">
                   {stats.map((s) => (
-                    <div key={s.label} className="group rounded-2xl border-2 border-border bg-canvas p-4 transition-all hover:-translate-y-0.5 hover:border-primary/25">
-                      <div className="flex size-9 items-center justify-center rounded-xl bg-pink text-primary transition-transform group-hover:-rotate-6"><s.icon className="size-[18px]" /></div>
-                      <div className="mt-3 font-display text-3xl font-extrabold text-ink tabular-nums">{s.value}</div>
-                      <div className="text-xs font-medium text-muted-foreground">{s.label}</div>
+                    <div key={s.label} className="flex items-baseline gap-2.5 py-1">
+                      <span className="font-display text-4xl leading-none font-extrabold tracking-[-0.04em] text-primary tabular-nums">{s.value}</span>
+                      <span className="text-sm text-muted-foreground">{s.label}</span>
                     </div>
                   ))}
                 </div>
@@ -204,15 +206,15 @@ export function ProjectOverviewPage() {
             ) : (
               <>
                 <div>
-                  <div className="text-[11px] font-bold tracking-wider text-primary uppercase">Problem</div>
+                  <div className="text-[13px] font-medium text-muted-foreground">Problem</div>
                   <p className="mt-1 line-clamp-4">{brief.data?.problemStatement || <span className="text-muted-foreground">Not provided</span>}</p>
                 </div>
                 <div>
-                  <div className="text-[11px] font-bold tracking-wider text-primary uppercase">Audience</div>
+                  <div className="text-[13px] font-medium text-muted-foreground">Audience</div>
                   <p className="mt-1 line-clamp-3">{brief.data?.targetAudience || <span className="text-muted-foreground">Not provided</span>}</p>
                 </div>
                 <div>
-                  <div className="text-[11px] font-bold tracking-wider text-primary uppercase">Expected features</div>
+                  <div className="text-[13px] font-medium text-muted-foreground">Expected features</div>
                   {brief.data?.expectedFeatures.length ? (
                     <ul className="mt-1 list-disc space-y-0.5 pl-4">{brief.data.expectedFeatures.slice(0, 6).map((f) => <li key={f}>{f}</li>)}</ul>
                   ) : (

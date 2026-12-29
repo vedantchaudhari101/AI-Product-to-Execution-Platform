@@ -64,12 +64,12 @@ export function PrdDocumentView({ content: c, collapsed = new Set(), onToggle = 
       case 'executiveSummary':
         return <div className="doc-prose whitespace-pre-line">{c.executiveSummary}</div>;
       case 'productVision':
-        return <blockquote className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-pink to-primary-soft px-6 py-5 font-display text-[18px] leading-8 font-bold text-primary-strong">{c.productVision}</blockquote>;
+        return <blockquote className="font-display text-[26px] leading-[1.25] font-bold tracking-[-0.02em] text-primary-strong text-pretty">{c.productVision}</blockquote>;
       case 'problemStatement':
         return <div className="doc-prose whitespace-pre-line">{c.problemStatement}</div>;
       case 'goals':
         return c.goals.length ? (
-          <div className="overflow-x-auto rounded-xl border">
+          <div className="overflow-x-auto rounded-2xl border">
             <table className="doc-table">
               <thead><tr><th className="w-20">ID</th><th>Goal</th><th>Success metric</th><th className="w-36">Source</th></tr></thead>
               <tbody>
@@ -89,14 +89,14 @@ export function PrdDocumentView({ content: c, collapsed = new Set(), onToggle = 
         return (
           <div className="space-y-4">
             <div className="flex flex-wrap gap-2">
-              {c.targetAudience.map((a, i) => <span key={i} className="rounded-full bg-pink px-3 py-1 text-[13px] font-semibold text-primary-strong">{a}</span>)}
+              {c.targetAudience.map((a, i) => <span key={i} className="rounded-lg bg-pink px-3 py-1 text-[13px] font-medium text-primary-strong">{a}</span>)}
             </div>
             {c.personas.length ? (
               <div className="grid gap-3 md:grid-cols-2">
                 {c.personas.map((p) => (
                   <div key={p.id} className="group rounded-2xl border bg-card p-5 shadow-soft transition-all hover:-translate-y-0.5 hover:shadow-lift">
                     <div className="flex items-start gap-3">
-                      <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-primary font-display text-base font-extrabold text-white shadow-[0_3px_0_0_var(--primary-strong)] transition-transform group-hover:-rotate-6">{p.name.charAt(0)}</div>
+                      <div className="flex size-11 shrink-0 items-center justify-center rounded-full bg-ink font-display text-base font-extrabold text-pink">{p.name.charAt(0)}</div>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2"><span className="font-display text-base font-extrabold">{p.name}</span><IdTag>{p.id}</IdTag></div>
                         <div className="text-[13px] text-muted-foreground">{p.role}</div>
@@ -106,8 +106,8 @@ export function PrdDocumentView({ content: c, collapsed = new Set(), onToggle = 
                     <p className="mt-3 text-sm text-foreground/80">{p.description}</p>
                     {(p.goals.length > 0 || p.painPoints.length > 0) && (
                       <div className="mt-3 grid gap-3 text-[13px] sm:grid-cols-2">
-                        {p.goals.length > 0 && <div className="rounded-xl bg-emerald-50/70 p-3"><div className="mb-1 text-[11px] font-bold tracking-wider text-emerald-700 uppercase">Goals</div><Bullets items={p.goals} /></div>}
-                        {p.painPoints.length > 0 && <div className="rounded-xl bg-red-50/60 p-3"><div className="mb-1 text-[11px] font-bold tracking-wider text-red-700 uppercase">Pain points</div><Bullets items={p.painPoints} /></div>}
+                        {p.goals.length > 0 && <div className="rounded-xl bg-emerald-50/70 p-3"><div className="mb-1 text-[13px] font-semibold text-emerald-700">Goals</div><Bullets items={p.goals} /></div>}
+                        {p.painPoints.length > 0 && <div className="rounded-xl bg-red-50/60 p-3"><div className="mb-1 text-[13px] font-semibold text-red-700">Pain points</div><Bullets items={p.painPoints} /></div>}
                       </div>
                     )}
                   </div>
@@ -147,7 +147,7 @@ export function PrdDocumentView({ content: c, collapsed = new Set(), onToggle = 
         return <WorkflowList workflows={c.workflows} journeys={c.userJourneys} />;
       case 'functionalRequirements':
         return (
-          <div className="overflow-x-auto rounded-xl border">
+          <div className="overflow-x-auto rounded-2xl border">
             <table className="doc-table">
               <thead><tr><th className="w-24">ID</th><th>Requirement</th><th className="w-32">Module</th><th className="w-24">Priority</th><th className="w-12 text-center">Src</th></tr></thead>
               <tbody>
@@ -171,7 +171,7 @@ export function PrdDocumentView({ content: c, collapsed = new Set(), onToggle = 
         );
       case 'nonFunctionalRequirements':
         return (
-          <div className="overflow-x-auto rounded-xl border">
+          <div className="overflow-x-auto rounded-2xl border">
             <table className="doc-table">
               <thead><tr><th className="w-24">ID</th><th>Requirement</th><th className="w-32">Category</th><th className="w-24">Priority</th><th className="w-12 text-center">Src</th></tr></thead>
               <tbody>
@@ -235,7 +235,7 @@ export function PrdDocumentView({ content: c, collapsed = new Set(), onToggle = 
             <p className="text-sm text-muted-foreground">
               {totalFr} criteria on functional requirements and {totalUs} on user stories. Each requirement and story lists its own criteria above; this matrix shows how requirements trace to stories.
             </p>
-            <div className="overflow-x-auto rounded-xl border">
+            <div className="overflow-x-auto rounded-2xl border">
               <table className="doc-table">
                 <thead><tr><th className="w-24">Requirement</th><th>Title</th><th>Covered by stories</th><th className="w-24 text-right">Criteria</th></tr></thead>
                 <tbody>
@@ -255,7 +255,7 @@ export function PrdDocumentView({ content: c, collapsed = new Set(), onToggle = 
       }
       case 'businessRules':
         return c.businessRules.length ? (
-          <div className="overflow-x-auto rounded-xl border">
+          <div className="overflow-x-auto rounded-2xl border">
             <table className="doc-table">
               <thead><tr><th className="w-20">ID</th><th>Rule</th><th>Rationale</th><th className="w-12 text-center">Src</th></tr></thead>
               <tbody>{c.businessRules.map((r) => (
@@ -266,7 +266,7 @@ export function PrdDocumentView({ content: c, collapsed = new Set(), onToggle = 
         ) : <Empty>No business rules yet.</Empty>;
       case 'technicalConstraints':
         return c.technicalConstraints.length ? (
-          <div className="overflow-x-auto rounded-xl border">
+          <div className="overflow-x-auto rounded-2xl border">
             <table className="doc-table">
               <thead><tr><th className="w-20">ID</th><th>Constraint</th><th>Impact</th><th className="w-12 text-center">Src</th></tr></thead>
               <tbody>{c.technicalConstraints.map((r) => (
@@ -277,7 +277,7 @@ export function PrdDocumentView({ content: c, collapsed = new Set(), onToggle = 
         ) : <Empty>No technical constraints listed.</Empty>;
       case 'externalDependencies':
         return c.externalDependencies.length ? (
-          <div className="overflow-x-auto rounded-xl border">
+          <div className="overflow-x-auto rounded-2xl border">
             <table className="doc-table">
               <thead><tr><th className="w-24">ID</th><th>Dependency</th><th className="w-40">Type</th><th>Purpose</th><th className="w-12 text-center">Src</th></tr></thead>
               <tbody>{c.externalDependencies.map((d) => (
@@ -344,7 +344,7 @@ export function PrdDocumentView({ content: c, collapsed = new Set(), onToggle = 
         ) : <Empty>No open questions.</Empty>;
       case 'risks':
         return c.risks.length ? (
-          <div className="overflow-x-auto rounded-xl border">
+          <div className="overflow-x-auto rounded-2xl border">
             <table className="doc-table">
               <thead><tr><th className="w-20">ID</th><th>Risk</th><th className="w-40">Assessment</th><th>Mitigation</th></tr></thead>
               <tbody>{c.risks.map((r) => (

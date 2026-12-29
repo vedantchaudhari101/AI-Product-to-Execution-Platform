@@ -159,8 +159,7 @@ export function BriefEditorPage() {
   return (
     <div className="mx-auto max-w-3xl animate-fade-in pb-24">
       <PageHeader
-        eyebrow={<Link to={`/projects/${id}`} className="inline-flex items-center gap-1 hover:text-primary-strong"><ArrowLeft className="size-3.5" /> {project.data?.name ?? 'Project'}</Link>}
-        icon={PenLine}
+        eyebrow={<Link to={`/projects/${id}`} className="inline-flex items-center gap-1 hover:text-primary-strong lg:hidden"><ArrowLeft className="size-3.5" /> {project.data?.name ?? 'Project'}</Link>}
         title="Product brief"
         description="Describe the idea in your own words. The more context you give, the better the PRD."
         actions={
@@ -181,11 +180,11 @@ export function BriefEditorPage() {
             aria-checked={activeMode === m.value}
             onClick={() => setMode(m.value)}
             className={cn(
-              'group flex cursor-pointer items-start gap-3 rounded-2xl border-2 border-border bg-card p-4 text-left shadow-[0_3px_0_0_var(--border)] transition-all hover:-translate-y-0.5 hover:border-primary/40 active:translate-y-0.5 active:shadow-none',
-              activeMode === m.value && 'border-primary bg-primary-soft/50 shadow-[0_3px_0_0_var(--primary)]',
+              'group flex cursor-pointer items-start gap-3 rounded-2xl border border-border bg-card p-4 text-left shadow-soft transition-all hover:-translate-y-0.5 hover:border-primary/40 active:translate-y-0.5 active:shadow-none',
+              activeMode === m.value && 'border-primary ring-1 ring-primary',
             )}
           >
-            <span className={cn('flex size-9 shrink-0 items-center justify-center rounded-xl transition-all group-hover:-rotate-6', activeMode === m.value ? 'bg-primary text-white' : 'bg-pink text-primary')}>
+            <span className={cn('flex size-9 shrink-0 items-center justify-center rounded-full transition-all', activeMode === m.value ? 'bg-primary text-white' : 'bg-pink text-primary')}>
               <m.icon className="size-[18px]" />
             </span>
             <span>

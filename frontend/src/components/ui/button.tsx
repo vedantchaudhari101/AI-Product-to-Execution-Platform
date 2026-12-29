@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
  */
 export const buttonVariants = cva(
   [
-    'relative inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl font-display text-sm font-bold tracking-[0.01em] select-none shrink-0 cursor-pointer outline-none',
+    'relative inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl font-display text-sm font-bold tracking-normal select-none shrink-0 cursor-pointer outline-none',
     'transition-[transform,box-shadow,background-color,border-color,color] duration-150 ease-out',
     'disabled:pointer-events-none disabled:opacity-50 disabled:shadow-none',
     'focus-visible:ring-[3px] focus-visible:ring-ring/35 focus-visible:ring-offset-1',
@@ -20,13 +20,13 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          'bg-primary text-primary-foreground shadow-[0_4px_0_0_var(--primary-strong)] hover:-translate-y-px hover:bg-[#6c34d6] hover:shadow-[0_5px_0_0_var(--primary-strong)] active:translate-y-[3px] active:shadow-[0_1px_0_0_var(--primary-strong)] hover:[&_svg]:scale-110',
+          'bg-primary text-primary-foreground shadow-[0_3px_0_0_var(--primary-strong)] hover:-translate-y-px hover:bg-[#6c34d6] hover:shadow-[0_4px_0_0_var(--primary-strong),0_14px_22px_-12px_rgb(96_42_197/0.7)] active:translate-y-[3px] active:shadow-none hover:[&_svg]:scale-110',
         destructive:
           'bg-destructive text-white shadow-[0_4px_0_0_var(--destructive-strong)] hover:-translate-y-px hover:bg-[#ec5a5f] active:translate-y-[3px] active:shadow-[0_1px_0_0_var(--destructive-strong)]',
         success:
           'bg-success text-white shadow-[0_4px_0_0_var(--success-strong)] hover:-translate-y-px hover:bg-[#1cb479] active:translate-y-[3px] active:shadow-[0_1px_0_0_var(--success-strong)]',
         outline:
-          'border-2 border-border-strong bg-card text-foreground shadow-[0_3px_0_0_var(--border-strong)] hover:-translate-y-px hover:border-primary/35 hover:bg-primary-soft/40 hover:text-primary-strong hover:shadow-[0_4px_0_0_rgb(96_42_197/0.25)] active:translate-y-[2px] active:shadow-[0_1px_0_0_var(--border-strong)]',
+          'border border-border-strong bg-card text-foreground shadow-[0_2px_0_0_var(--border-strong)] hover:-translate-y-px hover:border-primary/35 hover:bg-primary-soft/40 hover:text-primary-strong hover:shadow-[0_3px_0_0_rgb(96_42_197/0.3)] active:translate-y-[2px] active:shadow-none',
         secondary:
           'bg-pink text-secondary-foreground shadow-[0_3px_0_0_var(--pink-strong)] hover:-translate-y-px hover:bg-[#f9dcff] active:translate-y-[2px] active:shadow-[0_1px_0_0_var(--pink-strong)]',
         ghost: 'text-foreground/80 hover:bg-primary-soft/70 hover:text-primary-strong active:scale-[0.97]',

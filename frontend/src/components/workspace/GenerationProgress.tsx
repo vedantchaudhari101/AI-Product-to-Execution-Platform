@@ -60,41 +60,51 @@ function StageBar({ states, className }: { states: StageState[]; className?: str
   return (
     <div className={cn('flex gap-1.5', className)} role="progressbar" aria-label="PRD generation progress" aria-valuetext={`${states.filter((s) => s === 'done').length} of ${states.length} stages complete`}>
       {states.map((st, i) => (
-        <div key={STAGES[i].key} className="relative h-4 flex-1 overflow-hidden rounded-full bg-primary-soft">
+        <div key={STAGES[i].key} className="relative h-2.5 flex-1 overflow-hidden rounded-full bg-primary-soft">
           <div
             className={cn(
               'absolute inset-y-0 left-0 rounded-full transition-[width] duration-700 ease-out',
               st === 'done' && 'w-full bg-primary',
-              st === 'active' && 'progress-stripes w-full animate-stripes bg-[#8b5cf6]',
+              st === 'active' && 'progress-stripes w-full animate-stripes bg-primary',
               st === 'waiting' && 'w-0',
             )}
           />
-          {st !== 'waiting' && <div className="absolute inset-x-2 top-1 h-1 rounded-full bg-white/30" />}
         </div>
       ))}
     </div>
   );
 }
 
-function BuildingIllustration() {
+/**
+ * What the backend is doing right now, as a small graph: inputs feed the draft, the draft feeds the
+ * parts of the PRD. Connectors run only while their stage is really active.
+ */
+function AssemblyGraph({ stage }: { stage: GenerationStage }) {
+  const at = ORDER.indexOf(stage);
+  const outputs = [{ icon: Users, y: 34 }, { icon: Route, y: 100 }, { icon: ListChecks, y: 166 }];
+  const wire = (state: StageState) => cn('fill-none', state === 'waiting' ? 'stroke-border-strong' : 'stroke-primary', state === 'active' && 'animate-flow');
+  const inputState: StageState = at > 0 ? 'done' : 'active';
+  const outState: StageState = at > 1 ? 'done' : at === 1 ? 'active' : 'waiting';
+  const node = 'absolute flex -translate-1/2 items-center justify-center border-2 bg-card transition-colors duration-500';
   return (
-    <div className="relative mx-auto h-40 w-56" aria-hidden>
-      <div className="absolute inset-x-10 bottom-0 h-3 rounded-full bg-primary/10 blur-[2px]" />
-      <div className="absolute top-3 left-1/2 w-32 -translate-x-1/2 animate-float rounded-2xl border-2 border-primary/20 bg-white p-3 shadow-lift">
-        <div className="mb-2 flex items-center gap-1.5">
-          <div className="size-4 rounded-md bg-primary" />
-          <div className="h-2 w-14 rounded-full bg-primary/30" />
-        </div>
-        {[90, 70, 82, 55, 76].map((w, i) => (
-          <div key={i} className="mb-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
-            <div className="h-full animate-shimmer rounded-full bg-primary/40" style={{ width: `${w}%`, animationDelay: `${i * 180}ms` }} />
-          </div>
+    <div className="relative mx-auto h-[200px] w-[420px] max-w-full" aria-hidden>
+      <svg viewBox="0 0 420 200" preserveAspectRatio="none" className="absolute inset-0 size-full" strokeWidth="2.5" strokeLinecap="round">
+        {[62, 138].map((y) => <path key={y} d={`M56 ${y} H100 Q114 ${y} 114 ${y < 100 ? 76 : 124} V${y < 100 ? 86 : 114} Q114 100 128 100 H170`} className={wire(inputState)} strokeDasharray={inputState === 'active' ? '6 8' : undefined} />)}
+        {outputs.map(({ y }) => (
+          <path key={y} d={y === 100 ? 'M250 100 H366' : `M296 100 Q310 100 310 ${y < 100 ? 86 : 114} V${y < 100 ? y + 14 : y - 14} Q310 ${y} 324 ${y} H366`} className={wire(outState)} strokeDasharray={outState === 'active' ? '6 8' : undefined} />
         ))}
-      </div>
-      <div className="absolute top-1 left-0 flex size-10 animate-float items-center justify-center rounded-xl bg-pink text-primary shadow-[0_3px_0_0_var(--pink-strong)] [animation-delay:-1s]"><Users className="size-5" /></div>
-      <div className="absolute top-16 right-0 flex size-10 animate-float items-center justify-center rounded-xl bg-primary text-white shadow-[0_3px_0_0_var(--primary-strong)] [animation-delay:-2.2s]"><Route className="size-5" /></div>
-      <div className="absolute bottom-3 left-3 flex size-9 animate-float items-center justify-center rounded-xl bg-amber-100 text-amber-700 shadow-[0_3px_0_0_#f5d48a] [animation-delay:-3s]"><ListChecks className="size-4" /></div>
-      <Sparkles className="absolute top-0 right-8 size-5 animate-pulse text-primary" />
+      </svg>
+      {[{ icon: FileText, y: 62 }, { icon: FileSearch, y: 138 }].map(({ icon: Icon, y }) => (
+        <span key={y} className={cn(node, 'left-[9%] size-12 rounded-2xl border-primary bg-pink text-primary')} style={{ top: y }}><Icon className="size-5" /></span>
+      ))}
+      <span className={cn(node, 'top-1/2 left-1/2 size-20 rounded-full border-transparent bg-primary text-white ring-8 ring-pink', at < 2 && 'animate-pulse-ring')}>
+        {at >= 2 ? <ShieldCheck className="size-8" strokeWidth={1.8} /> : <Sparkles className="size-8" strokeWidth={1.8} />}
+      </span>
+      {outputs.map(({ icon: Icon, y }) => (
+        <span key={y} className={cn(node, 'left-[91%] size-12 rounded-2xl', outState === 'done' ? 'border-success bg-emerald-50 text-success-strong' : outState === 'active' ? 'border-primary text-primary' : 'border-dashed border-border-strong text-muted-foreground')} style={{ top: y }}>
+          {outState === 'done' ? <Check className="size-5" strokeWidth={2.5} /> : <Icon className="size-5" />}
+        </span>
+      ))}
     </div>
   );
 }
@@ -107,23 +117,23 @@ export function GenerationProgress({ stage, startedAt, compact = false }: { stag
 
   if (compact) {
     return (
-      <div className="rounded-2xl border-2 border-primary/20 bg-primary-soft/50 px-4 py-3.5" role="status" aria-live="polite">
+      <div className="rounded-2xl border border-primary/20 bg-primary-soft/50 px-4 py-3.5" role="status" aria-live="polite">
         <div className="mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
           <Sparkles className="size-4 animate-pulse text-primary" />
           <span className="font-display font-extrabold text-primary-strong">{headline.title}</span>
           <span className="text-muted-foreground">{current.title}…</span>
           {elapsed && <span className="ml-auto font-mono text-xs text-muted-foreground tabular-nums">{elapsed}</span>}
         </div>
-        <StageBar states={states} className="[&>div]:h-2.5" />
+        <StageBar states={states} className="[&>div]:h-2" />
       </div>
     );
   }
 
   return (
     <div className="mx-auto mt-6 max-w-2xl animate-pop-in overflow-hidden rounded-3xl border bg-card shadow-lift" role="status" aria-live="polite">
-      <div className="hero-wash px-6 pt-8 pb-6 text-center sm:px-10">
-        <BuildingIllustration />
-        <h3 className="mt-4 text-2xl font-extrabold text-ink">{headline.title}</h3>
+      <div className="plan-paper border-b px-6 pt-8 pb-7 text-center sm:px-10">
+        <AssemblyGraph stage={stage ?? 'preparing'} />
+        <h3 className="mt-6 text-[32px] leading-tight font-extrabold tracking-[-0.03em] text-ink">{headline.title}</h3>
         <p className="mx-auto mt-1.5 max-w-md text-sm text-muted-foreground">{headline.text}</p>
       </div>
       <div className="px-6 pt-6 pb-7 sm:px-10">
@@ -141,7 +151,7 @@ export function GenerationProgress({ stage, startedAt, compact = false }: { stag
               <li
                 key={s.key}
                 className={cn(
-                  'flex items-center gap-3.5 rounded-2xl border-2 px-3.5 py-2.5 transition-all duration-300',
+                  'flex items-center gap-3.5 rounded-2xl border px-3.5 py-2.5 transition-all duration-300',
                   st === 'active' && 'border-primary/30 bg-primary-soft/60',
                   st === 'done' && 'border-transparent bg-emerald-50/60',
                   st === 'waiting' && 'border-transparent opacity-55',
@@ -149,19 +159,19 @@ export function GenerationProgress({ stage, startedAt, compact = false }: { stag
               >
                 <span
                   className={cn(
-                    'relative flex size-9 shrink-0 items-center justify-center rounded-xl transition-all',
-                    st === 'done' && 'bg-success text-white shadow-[0_3px_0_0_var(--success-strong)]',
-                    st === 'active' && 'animate-pulse-ring bg-primary text-white shadow-[0_3px_0_0_var(--primary-strong)]',
+                    'relative flex size-9 shrink-0 items-center justify-center rounded-full transition-all',
+                    st === 'done' && 'bg-success text-white',
+                    st === 'active' && 'animate-pulse-ring bg-primary text-white',
                     st === 'waiting' && 'bg-muted text-muted-foreground',
                   )}
                 >
-                  {st === 'done' ? <Check className="size-5 animate-pop-in" strokeWidth={3} /> : <s.icon className={cn('size-[18px]', st === 'active' && 'animate-bob')} />}
+                  {st === 'done' ? <Check className="size-5 animate-pop-in" strokeWidth={3} /> : <s.icon className="size-[18px]" />}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className={cn('block font-display text-[15px] font-extrabold', st === 'active' ? 'text-primary-strong' : 'text-foreground')}>{s.title}</span>
                   <span className="block text-xs text-muted-foreground">{s.detail}</span>
                 </span>
-                <span className={cn('shrink-0 text-[11px] font-bold tracking-wide uppercase', st === 'done' ? 'text-success' : st === 'active' ? 'text-primary' : 'text-muted-foreground')}>
+                <span className={cn('shrink-0 text-[13px] font-semibold', st === 'done' ? 'text-success' : st === 'active' ? 'text-primary' : 'text-muted-foreground')}>
                   {st === 'done' ? 'Done' : st === 'active' ? (
                     <span className="inline-flex items-center gap-1">
                       <span className="size-1.5 animate-bounce rounded-full bg-primary" />

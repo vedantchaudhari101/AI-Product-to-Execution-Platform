@@ -1,6 +1,6 @@
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
-import { ArrowLeft, Rocket } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { useCreateProject } from '@/api/hooks';
 import { errorMessage } from '@/lib/api';
 import { PageHeader } from '@/components/PageHeader';
@@ -16,8 +16,7 @@ export function CreateProjectPage() {
   return (
     <div className="mx-auto max-w-2xl animate-fade-in">
       <PageHeader
-        eyebrow={<Link to="/" className="inline-flex items-center gap-1 hover:text-primary-strong"><ArrowLeft className="size-3.5" /> Dashboard</Link>}
-        icon={Rocket}
+        eyebrow={<Link to="/" className="inline-flex items-center gap-1 hover:text-primary-strong lg:hidden"><ArrowLeft className="size-3.5" /> Dashboard</Link>}
         title="New project"
         description="Start with the basics. Next you'll describe the product in a brief, and AI drafts the PRD from it."
       />
